@@ -50,6 +50,9 @@ public sealed class ProjectSettings
 
     internal Dictionary<string, object?>? CompileDefaults { get; private set; }
 
+    // Checks the shape only; esbuild decides whether it knows the names.
+    public static bool IsValidTarget(string target) => EsbuildSettings.IsValidTarget(target);
+
     public string? GetEngineVersion(EngineKind kind) =>
         _engines.TryGetValue(EngineManifest.DirectoryName(kind), out string? version) ? version : null;
 

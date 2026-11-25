@@ -73,6 +73,14 @@ public sealed class EngineDownloadRequest
 
 public sealed class EngineResolverOptions
 {
+    // Environment variables read by FromEnvironment.
+    public const string CacheVariable = "WEBCONDENSER_ENGINE_CACHE";
+    public const string MirrorVariable = "WEBCONDENSER_ENGINE_MIRROR";
+    public const string OfflineVariable = "WEBCONDENSER_OFFLINE";
+    public const string AllowUnlistedVariable = "WEBCONDENSER_ALLOW_UNLISTED_ENGINES";
+    public const string EsbuildPathVariable = "WEBCONDENSER_ESBUILD";
+    public const string SassPathVariable = "WEBCONDENSER_SASS";
+
     // Defaults to %LOCALAPPDATA%\WebCondenser\tools.
     public string? CacheDirectory { get; set; }
 
@@ -93,6 +101,48 @@ public sealed class EngineResolverOptions
     public Action<string>? Log { get; set; }
 
     internal HttpMessageHandler? HttpHandler { get; set; }
+
+    // Settings a user or build agent supplies through environment variables.
+    public static EngineResolverOptions FromEnvironment() => From(Environment.GetEnvironmentVariable);
+
+    internal static EngineResolverOptions From(Func<string, string?> variable)
+    {
+        string? Value(string name)
+        {
+            string? value = variable(name);
+            return string.IsNullOrWhiteSpace(value) ? null : value!.Trim();
+        }
+
+        bool IsOn(string name)
+        {
+            string? value = Value(name);
+            return value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var options = new EngineResolverOptions
+        {
+            CacheDirectory = Value(CacheVariable),
+            MirrorUrl = Value(MirrorVariable),
+            AllowDownload = !IsOn(OfflineVariable),
+        };
+
+        if (Value(EsbuildPathVariable) is string esbuild)
+        {
+            options.ExplicitPaths[EngineKind.Esbuild] = esbuild;
+        }
+
+        if (Value(SassPathVariable) is string sass)
+        {
+            options.ExplicitPaths[EngineKind.Sass] = sass;
+        }
+
+        if (IsOn(AllowUnlistedVariable))
+        {
+            options.ConfirmDownload = (_, _) => Task.FromResult(true);
+        }
+
+        return options;
+    }
 }
 
 public sealed class EngineResolutionException : Exception

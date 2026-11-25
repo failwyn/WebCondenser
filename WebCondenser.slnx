@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/WebCondenser.Cli/WebCondenser.Cli.csproj" />
     <Project Path="src/WebCondenser.Core/WebCondenser.Core.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/WebCondenser.Cli.Tests/WebCondenser.Cli.Tests.csproj" />
     <Project Path="test/WebCondenser.Core.Tests/WebCondenser.Core.Tests.csproj" />
   </Folder>
 </Solution>

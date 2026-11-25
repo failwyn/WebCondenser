@@ -88,6 +88,9 @@ public sealed class CompileEntry
         }
     }
 
+    // True when a .min.css copy is written beside the output.
+    public bool MinifiesOutput => Minify.Enabled && OutputFile.EndsWith(".css", StringComparison.OrdinalIgnoreCase);
+
     // The entry's own value, or else the default; null when neither sets it.
     public string? GetOption(string key)
     {

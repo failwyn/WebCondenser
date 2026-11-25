@@ -39,6 +39,39 @@ public sealed class EngineResolver
 
     public static string DefaultVersion(EngineKind kind) => EngineManifest.DefaultVersion(kind);
 
+    public static IReadOnlyList<string> SupportedRuntimeIdentifiers { get; } = new[] { "win-x64", "win-arm64" };
+
+    public string CacheDirectory => _cacheDirectory;
+
+    // Puts one engine build in the cache, downloading it when it is not there yet.
+    public async Task<EngineLocation> InstallAsync(
+        EngineKind kind,
+        string? version = null,
+        string? runtimeIdentifier = null,
+        CancellationToken cancellationToken = default)
+    {
+        version ??= EngineManifest.DefaultVersion(kind);
+        if (!EngineManifest.IsValidVersion(version))
+        {
+            throw new EngineResolutionException($"'{version}' is not a valid engine version.");
+        }
+
+        string rid = runtimeIdentifier ?? GetRuntimeIdentifiers()[0];
+        if (!SupportedRuntimeIdentifiers.Contains(rid))
+        {
+            throw new EngineResolutionException($"'{rid}' is not a supported platform; use {string.Join(" or ", SupportedRuntimeIdentifiers)}.");
+        }
+
+        string folder = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind), version, rid);
+        if (EngineManifest.IsComplete(kind, folder))
+        {
+            return new EngineLocation(kind, Path.Combine(folder, EngineManifest.ExecutablePath(kind)), version, EngineSource.Cache);
+        }
+
+        string path = await DownloadAsync(kind, version, rid, cancellationToken).ConfigureAwait(false);
+        return new EngineLocation(kind, path, version, EngineSource.Download);
+    }
+
     public async Task<EngineLocation> ResolveAsync(
         EngineKind kind,
         string? projectDirectory = null,
@@ -126,7 +159,6 @@ public sealed class EngineResolver
             catch (EngineResolutionException ex)
             {
                 downloadError = ex;
-                _options.Log?.Invoke(ex.Message);
             }
         }
 
@@ -137,6 +169,11 @@ public sealed class EngineResolver
                 string folder = Path.Combine(_options.EmbeddedDirectory!, name, rid);
                 if (EngineManifest.IsComplete(kind, folder))
                 {
+                    if (downloadError != null)
+                    {
+                        _options.Log?.Invoke(downloadError.Message);
+                    }
+
                     _options.Log?.Invoke($"{name} {version} is not available; using the copy shipped with the extension. Output may differ from the build server.");
                     return new EngineLocation(kind, Path.Combine(folder, executable), null, EngineSource.Embedded);
                 }

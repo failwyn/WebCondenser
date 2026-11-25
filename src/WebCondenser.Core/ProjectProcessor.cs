@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
+using WebCondenser.Engines;
 
 namespace WebCondenser;
 
@@ -23,6 +26,12 @@ public sealed class ProjectProcessorOptions
 
     // Where intermediate files go. Defaults to the user's temp folder.
     public string? TempDirectory { get; set; }
+
+    // Called as each compile entry finishes.
+    public Action<CompileResult>? Compiled { get; set; }
+
+    // Called as each bundle finishes.
+    public Action<BundleResult>? Bundled { get; set; }
 }
 
 public sealed class ProjectResult
@@ -47,56 +56,172 @@ public sealed class ProjectResult
     public bool Success => !AllDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 }
 
-// Builds a project folder: compiles its stylesheets first, then makes its bundles.
+public sealed class CleanResult
+{
+    internal CleanResult(IReadOnlyList<string> deletedFiles, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        DeletedFiles = deletedFiles;
+        Diagnostics = diagnostics;
+    }
+
+    public IReadOnlyList<string> DeletedFiles { get; }
+
+    public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+    public bool Success => !Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
+}
+
+// Builds a project: compiles its stylesheets first, then makes its bundles.
+// A path is either the project folder or one config file, which limits the work to that file.
 public sealed class ProjectProcessor
 {
+    private readonly ProjectProcessorOptions _options;
     private readonly CompileProcessor _compiler;
     private readonly BundleProcessor _bundler;
 
     public ProjectProcessor(ProjectProcessorOptions? options = null)
     {
-        options ??= new ProjectProcessorOptions();
+        _options = options ?? new ProjectProcessorOptions();
         _compiler = new CompileProcessor(new CompileProcessorOptions
         {
-            SassPath = options.SassPath,
-            EsbuildPath = options.EsbuildPath,
-            DefaultTarget = options.DefaultTarget,
-            Force = options.Force,
-            TempDirectory = options.TempDirectory,
+            SassPath = _options.SassPath,
+            EsbuildPath = _options.EsbuildPath,
+            DefaultTarget = _options.DefaultTarget,
+            Force = _options.Force,
+            TempDirectory = _options.TempDirectory,
         });
         _bundler = new BundleProcessor(new BundleProcessorOptions
         {
-            EsbuildPath = options.EsbuildPath,
-            DefaultTarget = options.DefaultTarget,
-            Force = options.Force,
-            ReportEngineWarnings = options.ReportEngineWarnings,
-            TempDirectory = options.TempDirectory,
+            EsbuildPath = _options.EsbuildPath,
+            DefaultTarget = _options.DefaultTarget,
+            Force = _options.Force,
+            ReportEngineWarnings = _options.ReportEngineWarnings,
+            TempDirectory = _options.TempDirectory,
         });
     }
 
-    public ProjectResult Process(string projectDirectory, CancellationToken cancellationToken = default)
+    // The engines a build of this path will run.
+    public static IReadOnlyCollection<EngineKind> RequiredEngines(string path)
     {
-        CompileConfigResult compile = CompileConfig.LoadProject(projectDirectory);
-        BundleConfigResult bundles = BundleConfig.LoadProject(projectDirectory);
-        var diagnostics = compile.Diagnostics.Concat(bundles.Diagnostics).Concat(compile.Settings.Diagnostics).ToList();
+        Work work = Work.Load(path);
+        var engines = new List<EngineKind>();
+        if (work.Entries.Any(e => e.IsSass))
+        {
+            engines.Add(EngineKind.Sass);
+        }
+
+        if (work.Entries.Any(e => e.IsSass && e.MinifiesOutput) || work.Bundles.Any(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown))
+        {
+            engines.Add(EngineKind.Esbuild);
+        }
+
+        return engines;
+    }
+
+    public ProjectResult Process(string path, CancellationToken cancellationToken = default)
+    {
+        Work work = Work.Load(path);
         var compiled = new List<CompileResult>();
         var bundled = new List<BundleResult>();
 
         // A broken settings file stops the run.
-        if (!compile.Settings.HasErrors)
+        if (!work.Settings.HasErrors)
         {
-            foreach (CompileEntry entry in compile.Entries)
+            foreach (CompileEntry entry in work.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                compiled.Add(_compiler.Process(entry, cancellationToken));
+                CompileResult result = _compiler.Process(entry, cancellationToken);
+                compiled.Add(result);
+                _options.Compiled?.Invoke(result);
             }
 
-            foreach (BundleResult result in _bundler.Process(bundles, cancellationToken))
+            foreach (Bundle bundle in work.Bundles)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                BundleResult result = _bundler.Process(bundle, work.Settings, cancellationToken);
                 bundled.Add(result);
+                _options.Bundled?.Invoke(result);
             }
         }
 
-        return new ProjectResult(diagnostics, compiled, bundled);
+        return new ProjectResult(work.Diagnostics, compiled, bundled);
+    }
+
+    // Deletes the generated files, never a source file.
+    public static CleanResult Clean(string path)
+    {
+        Work work = Work.Load(path);
+        var deleted = new List<string>();
+        var diagnostics = new List<Diagnostic>(work.Diagnostics);
+
+        foreach (Bundle bundle in work.Bundles)
+        {
+            Delete(() => BundleProcessor.Clean(bundle), bundle.OutputFileName, bundle.ConfigFile, deleted, diagnostics);
+        }
+
+        foreach (CompileEntry entry in work.Entries)
+        {
+            Delete(() => CompileProcessor.Clean(entry), entry.OutputFile, entry.ConfigFile, deleted, diagnostics);
+        }
+
+        return new CleanResult(deleted, diagnostics);
+    }
+
+    private static void Delete(Func<IReadOnlyList<string>> clean, string output, string configFile, List<string> deleted, List<Diagnostic> diagnostics)
+    {
+        try
+        {
+            deleted.AddRange(clean());
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, $"{output}: {ex.Message}", configFile));
+        }
+    }
+
+    // What a path asks for: both lists for a folder, one of them for a config file.
+    private sealed class Work
+    {
+        private Work(IReadOnlyList<CompileEntry> entries, IReadOnlyList<Bundle> bundles, IEnumerable<Diagnostic> diagnostics, ProjectSettings settings)
+        {
+            Entries = entries;
+            Bundles = bundles;
+            Settings = settings;
+            Diagnostics = diagnostics.Concat(settings.Diagnostics).ToList();
+        }
+
+        public IReadOnlyList<CompileEntry> Entries { get; }
+
+        public IReadOnlyList<Bundle> Bundles { get; }
+
+        public ProjectSettings Settings { get; }
+
+        public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+        public static Work Load(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string name = Path.GetFileName(full);
+            bool folder = Directory.Exists(full);
+
+            if (folder || Is(name, ProjectSettings.FileName))
+            {
+                string directory = folder ? full : Path.GetDirectoryName(full)!;
+                CompileConfigResult compile = CompileConfig.LoadProject(directory);
+                BundleConfigResult bundles = BundleConfig.LoadProject(directory);
+                return new Work(compile.Entries, bundles.Bundles, compile.Diagnostics.Concat(bundles.Diagnostics), compile.Settings);
+            }
+
+            if (Is(name, CompileConfig.DefaultFileName) || Is(name, CompileConfig.DefaultsFileName))
+            {
+                CompileConfigResult compile = CompileConfig.Load(Path.Combine(Path.GetDirectoryName(full)!, CompileConfig.DefaultFileName));
+                return new Work(compile.Entries, Array.Empty<Bundle>(), compile.Diagnostics, compile.Settings);
+            }
+
+            BundleConfigResult config = BundleConfig.Load(full);
+            return new Work(Array.Empty<CompileEntry>(), config.Bundles, config.Diagnostics, config.Settings);
+        }
+
+        private static bool Is(string name, string expected) => string.Equals(name, expected, StringComparison.OrdinalIgnoreCase);
     }
 }

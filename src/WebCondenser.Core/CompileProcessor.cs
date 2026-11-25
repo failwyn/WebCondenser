@@ -72,6 +72,13 @@ public sealed class CompileProcessor
     public static IReadOnlyList<string> Clean(CompileEntry entry)
     {
         var deleted = new List<string>();
+
+        // Output of an entry that cannot be compiled here could not be made again.
+        if (!entry.IsSass)
+        {
+            return deleted;
+        }
+
         string min = MinFile(entry);
         foreach (string file in new[] { entry.OutputPath, min, min + ".map", min + ".gz" }.Distinct(PathUtil.PathComparer))
         {
@@ -115,7 +122,7 @@ public sealed class CompileProcessor
             return;
         }
 
-        if (entry.Minify.Enabled && entry.OutputFile.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
+        if (entry.MinifiesOutput)
         {
             Minify(entry, result, cancellationToken);
         }

@@ -64,15 +64,6 @@ public sealed class BundleProcessor
     public ConfigProcessResult ProcessConfig(string configFile, CancellationToken cancellationToken = default) =>
         Run(BundleConfig.Load(configFile), cancellationToken);
 
-    internal IEnumerable<BundleResult> Process(BundleConfigResult config, CancellationToken cancellationToken)
-    {
-        foreach (Bundle bundle in config.Bundles)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            yield return Process(bundle, config.Settings, cancellationToken);
-        }
-    }
-
     private ConfigProcessResult Run(BundleConfigResult config, CancellationToken cancellationToken)
     {
         var results = new List<BundleResult>();
@@ -110,7 +101,7 @@ public sealed class BundleProcessor
         return result;
     }
 
-    private BundleResult Process(Bundle bundle, ProjectSettings settings, CancellationToken cancellationToken)
+    internal BundleResult Process(Bundle bundle, ProjectSettings settings, CancellationToken cancellationToken)
     {
         var result = new BundleResult(bundle);
         try
@@ -129,6 +120,13 @@ public sealed class BundleProcessor
     public static IReadOnlyList<string> Clean(Bundle bundle)
     {
         var deleted = new List<string>();
+
+        // Output of an entry that is skipped here could not be made again.
+        if (bundle.Kind == AssetKind.Html)
+        {
+            return deleted;
+        }
+
         IReadOnlyList<string> inputs = InputResolver.Resolve(bundle).Files;
         string[] candidates =
         {

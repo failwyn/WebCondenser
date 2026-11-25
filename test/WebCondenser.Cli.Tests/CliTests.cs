@@ -1,0 +1,350 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using WebCondenser.Engines;
+using WebCondenser.Tests;
+
+namespace WebCondenser.Cli.Tests;
+
+[TestClass]
+public class CliTests
+{
+    private const string CompileConfigJson = @"[ { ""inputFile"": ""scss/site.scss"", ""outputFile"": ""css/site.css"", ""minify"": { ""enabled"": false } } ]";
+    private const string BundleConfigJson = @"[ { ""outputFileName"": ""js/all.min.js"", ""inputFiles"": [ ""js/one.js"" ] } ]";
+
+    private static string Rid => RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
+
+    private sealed class Outcome
+    {
+        public int ExitCode { get; set; }
+
+        public string Out { get; set; } = string.Empty;
+
+        public string Error { get; set; } = string.Empty;
+    }
+
+    // Runs the tool with the machine's environment variables left out.
+    private static Outcome Run(params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var app = new App(output, error, input: null, environment: () => new EngineResolverOptions());
+        int exitCode = app.RunAsync(args).GetAwaiter().GetResult();
+        return new Outcome { ExitCode = exitCode, Out = output.ToString(), Error = error.ToString() };
+    }
+
+    private static TempDir NewProject()
+    {
+        var temp = new TempDir();
+        temp.Write("scss/site.scss", "@use 'colors' as c;\n.a { color: c.$brand; }\n");
+        temp.Write("scss/_colors.scss", "$brand: #336699;\n");
+        temp.Write("js/one.js", "var counter = 0;\n");
+        temp.Write("compilerconfig.json", CompileConfigJson);
+        temp.Write("bundleconfig.json", BundleConfigJson);
+        return temp;
+    }
+
+    private static void FillCache(TempDir temp, string cache, string esbuild, string sass)
+    {
+        temp.Write($"{cache}/esbuild/{esbuild}/{Rid}/esbuild.exe", "x");
+        temp.Write($"{cache}/sass/{sass}/{Rid}/src/dart.exe", "x");
+        temp.Write($"{cache}/sass/{sass}/{Rid}/src/sass.snapshot", "x");
+    }
+
+    [TestMethod]
+    public void Help_describes_every_command()
+    {
+        foreach (string[] args in new[] { new[] { "--help" }, new[] { "-h" }, new[] { "help" }, new[] { "clean", "-?" } })
+        {
+            Outcome run = Run(args);
+
+            Assert.AreEqual(App.Ok, run.ExitCode);
+            Assert.AreEqual(string.Empty, run.Error);
+            foreach (string verb in new[] { "[build]", "clean", "import", "engines", "seed-engines" })
+            {
+                StringAssert.Contains(run.Out, "webcondenser " + verb);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Version_is_printed_alone()
+    {
+        Outcome run = Run("--version");
+
+        Assert.AreEqual(App.Ok, run.ExitCode);
+        Assert.IsTrue(Regex.IsMatch(run.Out, @"^\d+\.\d+\.\d+[^\s+]*\r?\n$"), run.Out);
+    }
+
+    [TestMethod]
+    public void Mistakes_in_the_arguments_exit_with_2()
+    {
+        using TempDir temp = NewProject();
+        string[][] cases =
+        {
+            new[] { temp.Path, "--bogus" },
+            new[] { temp.Path, "-x" },
+            new[] { temp.Path, "--target" },
+            new[] { temp.Path, "--target=" },
+            new[] { temp.Path, "--target", "es 2017" },
+            new[] { temp.Path, "--force=yes" },
+            new[] { temp.Path, temp.Path },
+            new[] { temp.File("missing") },
+            new[] { temp.Path, "--keep" },
+            new[] { "clean", temp.Path, "--force" },
+            new[] { "import", temp.Path, "--keep", "--delete" },
+            new[] { "import", temp.Path, "--no-bundles", "--no-compile" },
+            new[] { "seed-engines", temp.Path, "--arch", "mips" },
+        };
+
+        foreach (string[] args in cases)
+        {
+            Outcome run = Run(args);
+
+            Assert.AreEqual(App.BadArguments, run.ExitCode, string.Join(" ", args));
+            StringAssert.StartsWith(run.Error, "webcondenser: ", string.Join(" ", args));
+            StringAssert.Contains(run.Error, "--help");
+        }
+
+        Assert.IsFalse(temp.Exists("css/site.css"), "nothing runs when the arguments are wrong");
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_project_is_built_and_is_then_up_to_date()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome first = Run(temp.Path);
+        Outcome second = Run("build", temp.Path);
+        Outcome forced = Run(temp.Path, "-f", "-v");
+
+        Assert.AreEqual(App.Ok, first.ExitCode, first.Error);
+        Assert.AreEqual(string.Empty, first.Error);
+        StringAssert.Contains(first.Out, "compiled    css/site.css");
+        StringAssert.Contains(first.Out, "bundled     js/all.min.js");
+        StringAssert.Contains(first.Out, "1 stylesheet, 1 bundle: 2 files written, 0 warnings, 0 errors");
+        StringAssert.Contains(temp.Read("css/site.css"), "#336699");
+        Assert.AreEqual("var counter=0;", temp.Read("js/all.min.js"));
+
+        Assert.AreEqual(App.Ok, second.ExitCode);
+        StringAssert.Contains(second.Out, "up to date  css/site.css");
+        StringAssert.Contains(second.Out, "up to date  js/all.min.js");
+        StringAssert.Contains(second.Out, "0 files written");
+
+        StringAssert.Contains(forced.Out, "unchanged   css/site.css");
+        StringAssert.Contains(forced.Out, "sass " + EngineResolver.DefaultVersion(EngineKind.Sass));
+        StringAssert.Contains(forced.Out, "esbuild " + EngineResolver.DefaultVersion(EngineKind.Esbuild));
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_config_file_builds_only_what_it_lists()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome run = Run(temp.File("bundleconfig.json"));
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "0 stylesheets, 1 bundle");
+        Assert.IsTrue(temp.Exists("js/all.min.js"));
+        Assert.IsFalse(temp.Exists("css/site.css"));
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Errors_are_printed_in_the_build_log_format_and_exit_with_1()
+    {
+        using TempDir temp = NewProject();
+        string partial = temp.Write("scss/_colors.scss", "$brand: 1px + 1em;\n");
+
+        Outcome run = Run(temp.Path);
+        Outcome quiet = Run(temp.Path, "--quiet");
+
+        Assert.AreEqual(App.Failed, run.ExitCode);
+        StringAssert.Contains(run.Error, partial + "(1,");
+        StringAssert.Contains(run.Error, "error " + DiagnosticCodes.EngineError + ":");
+        StringAssert.Contains(run.Out, "failed      css/site.css");
+        StringAssert.Contains(run.Out, "1 error");
+
+        Assert.AreEqual(App.Failed, quiet.ExitCode);
+        Assert.AreEqual(string.Empty, quiet.Out);
+        StringAssert.Contains(quiet.Error, "error " + DiagnosticCodes.EngineError + ":");
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Quiet_prints_nothing_when_all_is_well()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome run = Run(temp.Path, "-q");
+
+        Assert.AreEqual(App.Ok, run.ExitCode);
+        Assert.AreEqual(string.Empty, run.Out);
+        Assert.AreEqual(string.Empty, run.Error);
+        Assert.IsTrue(temp.Exists("css/site.css"));
+    }
+
+    [TestMethod]
+    public void A_folder_without_config_files_is_an_error()
+    {
+        using var temp = new TempDir();
+
+        Outcome run = Run(temp.Path);
+
+        Assert.AreEqual(App.Failed, run.ExitCode);
+        StringAssert.StartsWith(run.Error, "webcondenser : error " + DiagnosticCodes.ConfigNotFound + ":");
+    }
+
+    [TestMethod]
+    public void A_missing_engine_stops_the_build_before_anything_is_written()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome run = Run(temp.Path, "--offline", "--engine-cache", temp.File("cache"));
+
+        Assert.AreEqual(App.Failed, run.ExitCode);
+        StringAssert.StartsWith(run.Error, "webcondenser : error " + DiagnosticCodes.EngineMissing + ":");
+        StringAssert.Contains(run.Error, "Downloads are turned off");
+        Assert.IsFalse(temp.Exists("css/site.css"));
+        Assert.IsFalse(temp.Exists("js/all.min.js"));
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Engines_can_be_given_as_paths()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome run = Run(
+            temp.Path, "--offline", "--engine-cache", temp.File("cache"), "-v",
+            "--esbuild-path", TestEngine.EsbuildPath, "--sass-path=" + TestEngine.SassPath);
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "from given path: " + TestEngine.EsbuildPath);
+        Assert.IsTrue(temp.Exists("css/site.css"));
+        Assert.IsTrue(temp.Exists("js/all.min.js"));
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Clean_deletes_the_outputs()
+    {
+        using TempDir temp = NewProject();
+        Run(temp.Path, "-q");
+
+        Outcome run = Run("clean", temp.Path);
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "deleted     css/site.css");
+        StringAssert.Contains(run.Out, "deleted     js/all.min.js");
+        StringAssert.Contains(run.Out, "2 files deleted");
+        Assert.IsFalse(temp.Exists("css/site.css"));
+        Assert.IsFalse(temp.Exists("js/all.min.js"));
+        Assert.IsTrue(temp.Exists("js/one.js"));
+    }
+
+    [TestMethod]
+    public void Import_moves_the_old_files_into_the_combined_file()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome run = Run("import", temp.Path);
+        Outcome again = Run("import", temp.Path);
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "Imported bundleconfig.json, compilerconfig.json into webcondenser.json.");
+        StringAssert.Contains(run.Out, "renamed to .bak");
+        Assert.IsTrue(temp.Exists("webcondenser.json"));
+        Assert.IsTrue(temp.Exists("bundleconfig.json.bak"));
+        Assert.IsTrue(temp.Exists("compilerconfig.json.bak"));
+        Assert.IsFalse(temp.Exists("bundleconfig.json"));
+        Assert.AreEqual(2, ProjectProcessor.RequiredEngines(temp.Path).Count);
+
+        Assert.AreEqual(App.Ok, again.ExitCode);
+        StringAssert.Contains(again.Out, "Nothing was imported.");
+    }
+
+    [TestMethod]
+    public void Import_can_keep_the_old_files_and_skip_one_kind()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome run = Run("import", temp.Path, "--keep", "--no-compile");
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "Imported bundleconfig.json into webcondenser.json.");
+        StringAssert.Contains(run.Out, "kept");
+        Assert.IsTrue(temp.Exists("bundleconfig.json"));
+        Assert.IsFalse(temp.Exists("bundleconfig.json.bak"));
+        Assert.DoesNotContain("\"compile\"", temp.Read("webcondenser.json"));
+    }
+
+    [TestMethod]
+    public void Engines_reports_without_downloading()
+    {
+        using TempDir temp = NewProject();
+        temp.Write("webcondenser.json", @"{ ""engines"": { ""sass"": ""1.104.1"" } }");
+
+        Outcome missing = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+
+        Assert.AreEqual(App.Ok, missing.ExitCode, missing.Error);
+        Assert.IsTrue(Regex.IsMatch(missing.Out, @"esbuild\s+" + Regex.Escape(EngineResolver.DefaultVersion(EngineKind.Esbuild)) + @"\s+not present"), missing.Out);
+        Assert.IsTrue(Regex.IsMatch(missing.Out, @"sass\s+1\.104\.1\s+not present"), missing.Out);
+        StringAssert.Contains(missing.Out, "cache: " + temp.File("cache"));
+        Assert.IsFalse(Directory.Exists(temp.File("cache")));
+
+        FillCache(temp, "cache", EngineResolver.DefaultVersion(EngineKind.Esbuild), "1.104.1");
+        Outcome present = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+
+        Assert.IsTrue(Regex.IsMatch(present.Out, @"sass\s+1\.104\.1\s+cache\s+" + Regex.Escape(temp.File($"cache/sass/1.104.1/{Rid}/src/dart.exe"))), present.Out);
+        Assert.DoesNotContain("not present", present.Out);
+    }
+
+    [TestMethod]
+    public void Engines_marks_the_ones_the_project_does_not_use()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/one.js", "var a;");
+        temp.Write("bundleconfig.json", BundleConfigJson);
+
+        Outcome run = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+
+        Assert.IsTrue(Regex.IsMatch(run.Out, @"sass .*\(not used by this project\)"), run.Out);
+        Assert.IsFalse(Regex.IsMatch(run.Out, @"esbuild .*\(not used by this project\)"), run.Out);
+    }
+
+    [TestMethod]
+    public void Seeding_skips_engines_that_are_already_in_the_cache()
+    {
+        using TempDir temp = NewProject();
+        temp.Write("webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.28.1"" } }");
+        FillCache(temp, "seed", "0.28.1", "1.104.1");
+
+        Outcome run = Run("seed-engines", temp.Path, "--engine-cache", temp.File("seed"), "--sass-version", "1.104.1");
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        Assert.IsTrue(Regex.IsMatch(run.Out, @"esbuild\s+0\.28\.1\s+" + Rid + @"\s+already present"), run.Out);
+        Assert.IsTrue(Regex.IsMatch(run.Out, @"sass\s+1\.104\.1\s+" + Rid + @"\s+already present"), run.Out);
+        StringAssert.Contains(run.Out, "cache: " + temp.File("seed"));
+        StringAssert.Contains(run.Out, EngineResolverOptions.CacheVariable);
+    }
+
+    [TestMethod]
+    public void A_broken_settings_file_is_reported_by_every_command()
+    {
+        using TempDir temp = NewProject();
+        string settings = temp.Write("webcondenser.json", "{ \"engines\": 5 }");
+
+        foreach (string verb in new[] { "build", "engines", "seed-engines" })
+        {
+            Outcome run = Run(verb, temp.Path, "--engine-cache", temp.File("cache"));
+
+            Assert.AreEqual(App.Failed, run.ExitCode, verb);
+            StringAssert.Contains(run.Error, settings, verb);
+            StringAssert.Contains(run.Error, "error " + DiagnosticCodes.SettingsInvalid, verb);
+        }
+    }
+}
