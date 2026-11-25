@@ -16,7 +16,7 @@ public sealed class EngineResolver
 {
     private const string NpmRegistry = "https://registry.npmjs.org";
     private const long MaxDownloadBytes = 64L * 1024 * 1024;
-    private const long MaxExecutableBytes = 256L * 1024 * 1024;
+    private const long MaxEngineBytes = 256L * 1024 * 1024;
 
     private readonly EngineResolverOptions _options;
     private readonly EngineManifest _manifest;
@@ -65,7 +65,7 @@ public sealed class EngineResolver
         }
 
         string name = EngineManifest.DirectoryName(kind);
-        string executable = EngineManifest.ExecutableName(kind);
+        string executable = EngineManifest.ExecutablePath(kind);
 
         if (_options.ExplicitPaths.TryGetValue(kind, out string? explicitPath) && !string.IsNullOrEmpty(explicitPath))
         {
@@ -90,10 +90,10 @@ public sealed class EngineResolver
                 {
                     foreach (string rid in rids)
                     {
-                        string path = Path.Combine(package.ToolsDirectory, name, rid, executable);
-                        if (File.Exists(path))
+                        string folder = Path.Combine(package.ToolsDirectory, name, rid);
+                        if (EngineManifest.IsComplete(kind, folder))
                         {
-                            return new EngineLocation(kind, path, packageVersion, EngineSource.NuGetPackage);
+                            return new EngineLocation(kind, Path.Combine(folder, executable), packageVersion, EngineSource.NuGetPackage);
                         }
                     }
                 }
@@ -108,10 +108,10 @@ public sealed class EngineResolver
         string version = pinned ?? EngineManifest.DefaultVersion(kind);
         foreach (string rid in rids)
         {
-            string path = Path.Combine(_cacheDirectory, name, version, rid, executable);
-            if (File.Exists(path))
+            string folder = Path.Combine(_cacheDirectory, name, version, rid);
+            if (EngineManifest.IsComplete(kind, folder))
             {
-                return new EngineLocation(kind, path, version, EngineSource.Cache);
+                return new EngineLocation(kind, Path.Combine(folder, executable), version, EngineSource.Cache);
             }
         }
 
@@ -134,11 +134,11 @@ public sealed class EngineResolver
         {
             foreach (string rid in rids)
             {
-                string path = Path.Combine(_options.EmbeddedDirectory!, name, rid, executable);
-                if (File.Exists(path))
+                string folder = Path.Combine(_options.EmbeddedDirectory!, name, rid);
+                if (EngineManifest.IsComplete(kind, folder))
                 {
                     _options.Log?.Invoke($"{name} {version} is not available; using the copy shipped with the extension. Output may differ from the build server.");
-                    return new EngineLocation(kind, path, null, EngineSource.Embedded);
+                    return new EngineLocation(kind, Path.Combine(folder, executable), null, EngineSource.Embedded);
                 }
             }
         }
@@ -147,7 +147,7 @@ public sealed class EngineResolver
             ? " " + downloadError.Message
             : _options.AllowDownload ? string.Empty : " Downloads are turned off.";
         throw new EngineResolutionException(
-            $"{name} {version} was not found.{reason} Reference the {NuGetPackageProbe.PackageId} package in the project, or place {executable} in '{Path.Combine(_cacheDirectory, name, version, rids[0])}'.",
+            $"{name} {version} was not found.{reason} Reference the {NuGetPackageProbe.PackageId} package in the project, or put the engine in '{Path.Combine(_cacheDirectory, name, version, rids[0])}'.",
             (Exception?)downloadError ?? new FileNotFoundException(executable));
     }
 
@@ -212,9 +212,14 @@ public sealed class EngineResolver
                     throw new EngineResolutionException($"The download of {name} {version} from {url.Host} does not match its expected hash and was discarded.");
                 }
 
-                byte[] executable = TarReader.ExtractFile(tarball, EngineManifest.TarballEntry(kind), MaxExecutableBytes)
-                    ?? throw new EngineResolutionException($"The {package} package does not contain {EngineManifest.ExecutableName(kind)}.");
-                return Store(kind, version, rid, executable);
+                Dictionary<string, byte[]> files = TarReader.ExtractFiles(tarball, EngineManifest.ArchiveRoot(kind), MaxEngineBytes);
+                string[] missing = EngineManifest.RequiredFiles(kind).Where(f => !files.ContainsKey(f)).ToArray();
+                if (missing.Length > 0)
+                {
+                    throw new EngineResolutionException($"The {package} package does not contain {string.Join(", ", missing)}.");
+                }
+
+                return Store(kind, version, rid, files);
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is InvalidDataException ||
                                        ex is EngineResolutionException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
@@ -314,24 +319,34 @@ public sealed class EngineResolver
         return Convert.ToBase64String(sha.ComputeHash(data)) == integrity.Substring(Prefix.Length);
     }
 
-    private string Store(EngineKind kind, string version, string rid, byte[] executable)
+    private string Store(EngineKind kind, string version, string rid, Dictionary<string, byte[]> files)
     {
-        string directory = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind), version, rid);
-        string target = Path.Combine(directory, EngineManifest.ExecutableName(kind));
-        Directory.CreateDirectory(directory);
+        string target = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind), version, rid);
+        string executable = Path.Combine(target, EngineManifest.ExecutablePath(kind));
 
-        // Write beside the target, then rename.
-        string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllBytes(temp, executable);
+        // Unpack beside the target, then rename.
+        string staging = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        foreach (KeyValuePair<string, byte[]> file in files)
+        {
+            string path = Path.Combine(staging, file.Key.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, file.Value);
+        }
+
         try
         {
-            File.Move(temp, target);
+            if (Directory.Exists(target) && !EngineManifest.IsComplete(kind, target))
+            {
+                Directory.Delete(target, recursive: true);
+            }
+
+            Directory.Move(staging, target);
         }
-        catch (IOException) when (File.Exists(target))
+        catch (IOException) when (EngineManifest.IsComplete(kind, target))
         {
-            File.Delete(temp);
+            Directory.Delete(staging, recursive: true);
         }
 
-        return target;
+        return executable;
     }
 }

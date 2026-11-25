@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -37,6 +38,14 @@ internal sealed class EngineManifest
             "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="),
         new EngineRelease(EngineKind.Esbuild, "0.28.2", "win-arm64", "@esbuild/win32-arm64",
             "sha512-PIhhEkE9uPBleRBrQEJpUn7MBnibZzbGzYWPmY3x+YoVg/95zbjB4CxPPOQ8l5tYYM4mMaCthF8/1DIfBQQyWQ=="),
+        new EngineRelease(EngineKind.Sass, "1.108.2", "win-x64", "sass-embedded-win32-x64",
+            "sha512-zgy9m/e47V0Ib2fDmpAqDO6seFqeVa+cgYitdsMEp704x8e+diybz2fg7rsdGXqa/XlGR2dzT7vtcFSbZkF44w=="),
+        new EngineRelease(EngineKind.Sass, "1.108.2", "win-arm64", "sass-embedded-win32-arm64",
+            "sha512-7TGjLKlKjAwWIZhM+VrXzc1jj/Z/88bLqf3/jJSkzM2vbsj6kDp7F0DmIs9wJ0KBLAMnu5ZOCFDG61oJfJuT8Q=="),
+        new EngineRelease(EngineKind.Sass, "1.104.1", "win-x64", "sass-embedded-win32-x64",
+            "sha512-/c4N2A93Ckms6DuRFVftKYISuI1tyC8gmlVJ8WaWFzgCBN/Swq2rARJIBUNeuxlmxjmYXfd3+2f/u887K63wbA=="),
+        new EngineRelease(EngineKind.Sass, "1.104.1", "win-arm64", "sass-embedded-win32-arm64",
+            "sha512-fS6DL7lcnTPclqGLF4xRt8egZlFY9cU23d57ufbWqaUbCFu9JTu0+8qB4jMxfx1la6byi3GoSTfbnNOLfWv8sw=="),
     });
 
     // Exact versions only; the value ends up in paths and URLs.
@@ -51,24 +60,33 @@ internal sealed class EngineManifest
 
     public static bool IsValidVersion(string version) => VersionPattern.IsMatch(version);
 
-    public static string DefaultVersion(EngineKind kind) => "0.28.2";
+    public static string DefaultVersion(EngineKind kind) => kind == EngineKind.Sass ? "1.108.2" : "0.28.2";
 
-    public static string DirectoryName(EngineKind kind) => "esbuild";
+    public static string DirectoryName(EngineKind kind) => kind == EngineKind.Sass ? "sass" : "esbuild";
 
-    public static string ExecutableName(EngineKind kind) => "esbuild.exe";
+    // The program to start, below the folder for one runtime identifier.
+    public static string ExecutablePath(EngineKind kind) => kind == EngineKind.Sass ? Path.Combine("src", "dart.exe") : "esbuild.exe";
 
-    // Path of the executable inside the npm tarball.
-    public static string TarballEntry(EngineKind kind) => "package/esbuild.exe";
+    // Files, written with forward slashes, without which the engine cannot run.
+    public static string[] RequiredFiles(EngineKind kind) =>
+        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot" } : new[] { "esbuild.exe" };
+
+    // Folder inside the npm tarball that holds the engine.
+    public static string ArchiveRoot(EngineKind kind) => kind == EngineKind.Sass ? "package/dart-sass/" : "package/";
 
     public static string PackageName(EngineKind kind, string rid)
     {
+        string prefix = kind == EngineKind.Sass ? "sass-embedded-win32-" : "@esbuild/win32-";
         switch (rid)
         {
-            case "win-x64": return "@esbuild/win32-x64";
-            case "win-arm64": return "@esbuild/win32-arm64";
-            default: throw new EngineResolutionException($"No esbuild package is known for '{rid}'.");
+            case "win-x64": return prefix + "x64";
+            case "win-arm64": return prefix + "arm64";
+            default: throw new EngineResolutionException($"No {DirectoryName(kind)} package is known for '{rid}'.");
         }
     }
+
+    public static bool IsComplete(EngineKind kind, string folder) =>
+        RequiredFiles(kind).All(f => File.Exists(Path.Combine(folder, f.Replace('/', Path.DirectorySeparatorChar))));
 
     public EngineRelease? Find(EngineKind kind, string version, string rid) =>
         _releases.FirstOrDefault(r => r.Kind == kind && r.Version == version && r.Rid == rid);

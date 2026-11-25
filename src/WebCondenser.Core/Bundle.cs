@@ -63,6 +63,8 @@ public sealed class Bundle
 
     public bool IncludeInProject { get; }
 
+    internal bool Utf8Identifier { get; set; }
+
     public string BaseDirectory => Path.GetDirectoryName(ConfigFile)!;
 
     public string OutputFile => Internal.PathUtil.Resolve(BaseDirectory, OutputFileName);

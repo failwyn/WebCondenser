@@ -52,20 +52,24 @@ internal sealed class TempDir : IDisposable
 
 internal static class TestEngine
 {
-    private static readonly Lazy<string> Esbuild = new Lazy<string>(Locate);
+    private static readonly Lazy<string> Esbuild = new Lazy<string>(() => Locate(EngineKind.Esbuild, "WEBCONDENSER_ESBUILD"));
+    private static readonly Lazy<string> Sass = new Lazy<string>(() => Locate(EngineKind.Sass, "WEBCONDENSER_SASS"));
 
     // WEBCONDENSER_ESBUILD if set, otherwise the cached engine (downloaded once).
     public static string EsbuildPath => Esbuild.Value;
 
-    private static string Locate()
+    // WEBCONDENSER_SASS (a dart.exe) if set, otherwise the cached engine (downloaded once).
+    public static string SassPath => Sass.Value;
+
+    private static string Locate(EngineKind kind, string variable)
     {
-        string? fromEnvironment = Environment.GetEnvironmentVariable("WEBCONDENSER_ESBUILD");
+        string? fromEnvironment = Environment.GetEnvironmentVariable(variable);
         if (!string.IsNullOrEmpty(fromEnvironment) && System.IO.File.Exists(fromEnvironment))
         {
             return fromEnvironment!;
         }
 
-        return new EngineResolver().ResolveAsync(EngineKind.Esbuild).GetAwaiter().GetResult().Path;
+        return new EngineResolver().ResolveAsync(kind).GetAwaiter().GetResult().Path;
     }
 }
 

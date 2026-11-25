@@ -23,8 +23,8 @@ public sealed class ImportOptions
     // bundleconfig.json -> "bundles".
     public bool Bundles { get; set; } = true;
 
-    // compilerconfig.json -> "compile", compilerconfig.json.defaults -> "compileDefaults". Off by default.
-    public bool Compile { get; set; }
+    // compilerconfig.json -> "compile", compilerconfig.json.defaults -> "compileDefaults".
+    public bool Compile { get; set; } = true;
 
     public ImportedFileAction OldFiles { get; set; } = ImportedFileAction.Backup;
 }

@@ -9,6 +9,9 @@ namespace WebCondenser.Engines;
 public enum EngineKind
 {
     Esbuild,
+
+    // Dart Sass.
+    Sass,
 }
 
 public enum EngineSource

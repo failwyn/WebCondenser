@@ -64,6 +64,15 @@ public sealed class BundleProcessor
     public ConfigProcessResult ProcessConfig(string configFile, CancellationToken cancellationToken = default) =>
         Run(BundleConfig.Load(configFile), cancellationToken);
 
+    internal IEnumerable<BundleResult> Process(BundleConfigResult config, CancellationToken cancellationToken)
+    {
+        foreach (Bundle bundle in config.Bundles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return Process(bundle, config.Settings, cancellationToken);
+        }
+    }
+
     private ConfigProcessResult Run(BundleConfigResult config, CancellationToken cancellationToken)
     {
         var results = new List<BundleResult>();
@@ -168,7 +177,7 @@ public sealed class BundleProcessor
         bool isBundle = inputs.Count > 1 || !string.Equals(inputs[0], outputFile, PathUtil.PathComparison);
         if (isBundle && (!minify || !bundle.OutputIsMinFile))
         {
-            Write(outputFile, Utf8.GetBytes(Concatenate(bundle, inputs)), result, touchWhenUnchanged: false);
+            Write(outputFile, Encode(bundle, Concatenate(bundle, inputs)), result, touchWhenUnchanged: false);
         }
 
         if (minify)
@@ -269,7 +278,7 @@ public sealed class BundleProcessor
             }
 
             string content = Join(bundle, inputs, run.Parts, minFile, out SourceMap? map);
-            Write(minFile, Utf8.GetBytes(content), result, touchWhenUnchanged: true);
+            Write(minFile, Encode(bundle, content), result, touchWhenUnchanged: true);
             if (map != null)
             {
                 string json = map.ToJson(Path.GetDirectoryName(mapFile)!, Path.GetFileName(minFile), bundle.SourceMapRootPath);
@@ -453,46 +462,10 @@ public sealed class BundleProcessor
         Write(target, buffer.ToArray(), result, touchWhenUnchanged: true);
     }
 
-    // Writes only when the content differs.
-    private static void Write(string file, byte[] content, BundleResult result, bool touchWhenUnchanged)
-    {
-        bool changed = true;
-        if (File.Exists(file) && new FileInfo(file).Length == content.Length)
-        {
-            changed = !SameBytes(File.ReadAllBytes(file), content);
-        }
+    private static void Write(string file, byte[] content, BundleResult result, bool touchWhenUnchanged) =>
+        result.AddFile(file, OutputWriter.Write(file, content, touchWhenUnchanged));
 
-        if (changed)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllBytes(file, content);
-        }
-        else if (touchWhenUnchanged)
-        {
-            // Lets the next up-to-date check pass without minifying again.
-            File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
-        }
-
-        result.AddFile(file, changed);
-    }
-
-    private static bool SameBytes(byte[] a, byte[] b)
-    {
-        if (a.Length != b.Length)
-        {
-            return false;
-        }
-
-        for (int i = 0; i < a.Length; i++)
-        {
-            if (a[i] != b[i])
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static byte[] Encode(Bundle bundle, string text) => OutputWriter.Encode(text, bundle.Utf8Identifier);
 
     private static string ReadText(string file)
     {

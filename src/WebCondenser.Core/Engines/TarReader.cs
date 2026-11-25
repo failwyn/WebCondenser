@@ -1,16 +1,65 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
 
 namespace WebCondenser.Engines;
 
-// Reads one file out of a .tgz.
+// Reads files out of a .tgz.
 internal static class TarReader
 {
     private const int BlockSize = 512;
 
     public static byte[]? ExtractFile(byte[] gzippedTar, string entryName, long maxSize)
+    {
+        byte[]? found = null;
+        Read(gzippedTar, name => found == null && name == entryName, (name, data) => found = data, maxSize);
+        return found;
+    }
+
+    // Every file below a folder of the archive, keyed by its path relative to that folder.
+    public static Dictionary<string, byte[]> ExtractFiles(byte[] gzippedTar, string root, long maxTotalSize)
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        long remaining = maxTotalSize;
+        Read(
+            gzippedTar,
+            name => name.StartsWith(root, StringComparison.Ordinal) && IsSafeRelativePath(name.Substring(root.Length)),
+            (name, data) =>
+            {
+                remaining -= data.Length;
+                if (remaining < 0)
+                {
+                    throw new InvalidDataException("The archive is larger than expected.");
+                }
+
+                files[name.Substring(root.Length)] = data;
+            },
+            maxTotalSize);
+        return files;
+    }
+
+    // Rejects names that could leave the target folder once written to disk.
+    private static bool IsSafeRelativePath(string path)
+    {
+        if (path.Length == 0 || path[0] == '/' || path.IndexOfAny(new[] { '\\', ':' }) >= 0)
+        {
+            return false;
+        }
+
+        foreach (string segment in path.Split('/'))
+        {
+            if (segment.Length == 0 || segment == "." || segment == "..")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void Read(byte[] gzippedTar, Func<string, bool> wanted, Action<string, byte[]> take, long maxSize)
     {
         using var gzip = new GZipStream(new MemoryStream(gzippedTar), CompressionMode.Decompress);
         var header = new byte[BlockSize];
@@ -55,15 +104,15 @@ internal static class TarReader
             }
 
             bool regularFile = type == '0' || type == '\0';
-            if (regularFile && name == entryName)
+            if (regularFile && wanted(name))
             {
-                return ReadData(gzip, size, maxSize);
+                take(name, ReadData(gzip, size, maxSize));
             }
-
-            Skip(gzip, Padded(size));
+            else
+            {
+                Skip(gzip, Padded(size));
+            }
         }
-
-        return null;
     }
 
     private static string? ReadPaxPath(byte[] data)

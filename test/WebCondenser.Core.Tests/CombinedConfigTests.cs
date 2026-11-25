@@ -218,11 +218,11 @@ public class CombinedConfigTests
         temp.Write("compilerconfig.json", LegacyCompile);
         temp.Write("compilerconfig.json.defaults", "{\n  \"compilers\": { \"sass\": { \"sourceMap\": false } },\n  \"minifiers\": { \"css\": { \"enabled\": true } }\n}");
 
-        ImportResult bundlesOnly = ProjectImport.Import(temp.Path);
-        Assert.HasCount(1, bundlesOnly.ImportedFiles, "compile files are only imported when asked for");
+        ImportResult bundlesOnly = ProjectImport.Import(temp.Path, new ImportOptions { Compile = false });
+        Assert.HasCount(1, bundlesOnly.ImportedFiles);
         Assert.IsTrue(temp.Exists("compilerconfig.json"));
 
-        ImportResult import = ProjectImport.Import(temp.Path, new ImportOptions { Compile = true });
+        ImportResult import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
         Assert.HasCount(2, import.ImportedFiles);

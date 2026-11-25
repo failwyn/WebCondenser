@@ -75,6 +75,8 @@ public static class DiagnosticCodes
     public const string SettingsInvalid = "WC1009";
     public const string ConfigIgnored = "WC1010";
     public const string ImportSkipped = "WC1011";
+    public const string CompilerNotSupported = "WC1012";
+    public const string CompileEntryInvalid = "WC1013";
 
     public const string EngineError = "WC2001";
     public const string EngineWarning = "WC2002";
