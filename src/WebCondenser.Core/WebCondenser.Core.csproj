@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>WebCondenser</RootNamespace>
+    <AssemblyName>WebCondenser.Core</AssemblyName>
+    <Description>Bundling and minification engine behind WebCondenser.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WebCondenser.Core.Tests" />
+  </ItemGroup>
+
+</Project>

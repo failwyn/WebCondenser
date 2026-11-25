@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using WebCondenser.Internal;
+
+namespace WebCondenser.Engines;
+
+// Finds the engine to run: host path, build package, cache, download, then the embedded copy.
+public sealed class EngineResolver
+{
+    private const string NpmRegistry = "https://registry.npmjs.org";
+    private const long MaxDownloadBytes = 64L * 1024 * 1024;
+    private const long MaxExecutableBytes = 256L * 1024 * 1024;
+
+    private readonly EngineResolverOptions _options;
+    private readonly EngineManifest _manifest;
+    private readonly string _cacheDirectory;
+
+    public EngineResolver(EngineResolverOptions? options = null)
+        : this(options, EngineManifest.Default)
+    {
+    }
+
+    internal EngineResolver(EngineResolverOptions? options, EngineManifest manifest)
+    {
+        _options = options ?? new EngineResolverOptions();
+        _manifest = manifest;
+        _cacheDirectory = _options.CacheDirectory ?? DefaultCacheDirectory;
+    }
+
+    public static string DefaultCacheDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WebCondenser", "tools");
+
+    public static string DefaultVersion(EngineKind kind) => EngineManifest.DefaultVersion(kind);
+
+    public async Task<EngineLocation> ResolveAsync(
+        EngineKind kind,
+        string? projectDirectory = null,
+        string? requestedVersion = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (requestedVersion != null && !EngineManifest.IsValidVersion(requestedVersion))
+        {
+            throw new EngineResolutionException($"'{requestedVersion}' is not a valid engine version.");
+        }
+
+        // A version passed by the host beats the project's pin file.
+        string? pinned = requestedVersion;
+        if (pinned == null && !string.IsNullOrEmpty(projectDirectory))
+        {
+            ProjectSettings settings = ProjectSettings.Load(projectDirectory!);
+            Diagnostic? problem = settings.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+            if (problem != null)
+            {
+                throw new EngineResolutionException($"{ProjectSettings.FileName}: {problem.Message}");
+            }
+
+            pinned = settings.GetEngineVersion(kind);
+        }
+
+        string name = EngineManifest.DirectoryName(kind);
+        string executable = EngineManifest.ExecutableName(kind);
+
+        if (_options.ExplicitPaths.TryGetValue(kind, out string? explicitPath) && !string.IsNullOrEmpty(explicitPath))
+        {
+            if (!File.Exists(explicitPath))
+            {
+                throw new EngineResolutionException($"The configured {name} path '{explicitPath}' does not exist.");
+            }
+
+            return new EngineLocation(kind, Path.GetFullPath(explicitPath), null, EngineSource.Explicit);
+        }
+
+        string[] rids = GetRuntimeIdentifiers();
+
+        if (!string.IsNullOrEmpty(projectDirectory))
+        {
+            BuildPackage? package = NuGetPackageProbe.Find(projectDirectory!);
+            if (package != null)
+            {
+                // The package's engine is used unless the project pins a different version.
+                string? packageVersion = package.GetEngineVersion(kind);
+                if (pinned == null || pinned == packageVersion)
+                {
+                    foreach (string rid in rids)
+                    {
+                        string path = Path.Combine(package.ToolsDirectory, name, rid, executable);
+                        if (File.Exists(path))
+                        {
+                            return new EngineLocation(kind, path, packageVersion, EngineSource.NuGetPackage);
+                        }
+                    }
+                }
+                else
+                {
+                    _options.Log?.Invoke(
+                        $"The project pins {name} {pinned}; its {NuGetPackageProbe.PackageId} {package.Version} package carries {packageVersion ?? "an unrecorded version"}. Using {pinned}.");
+                }
+            }
+        }
+
+        string version = pinned ?? EngineManifest.DefaultVersion(kind);
+        foreach (string rid in rids)
+        {
+            string path = Path.Combine(_cacheDirectory, name, version, rid, executable);
+            if (File.Exists(path))
+            {
+                return new EngineLocation(kind, path, version, EngineSource.Cache);
+            }
+        }
+
+        EngineResolutionException? downloadError = null;
+        if (_options.AllowDownload)
+        {
+            try
+            {
+                string path = await DownloadAsync(kind, version, rids[0], cancellationToken).ConfigureAwait(false);
+                return new EngineLocation(kind, path, version, EngineSource.Download);
+            }
+            catch (EngineResolutionException ex)
+            {
+                downloadError = ex;
+                _options.Log?.Invoke(ex.Message);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(_options.EmbeddedDirectory))
+        {
+            foreach (string rid in rids)
+            {
+                string path = Path.Combine(_options.EmbeddedDirectory!, name, rid, executable);
+                if (File.Exists(path))
+                {
+                    _options.Log?.Invoke($"{name} {version} is not available; using the copy shipped with the extension. Output may differ from the build server.");
+                    return new EngineLocation(kind, path, null, EngineSource.Embedded);
+                }
+            }
+        }
+
+        string reason = downloadError != null
+            ? " " + downloadError.Message
+            : _options.AllowDownload ? string.Empty : " Downloads are turned off.";
+        throw new EngineResolutionException(
+            $"{name} {version} was not found.{reason} Reference the {NuGetPackageProbe.PackageId} package in the project, or place {executable} in '{Path.Combine(_cacheDirectory, name, version, rids[0])}'.",
+            (Exception?)downloadError ?? new FileNotFoundException(executable));
+    }
+
+    private static string[] GetRuntimeIdentifiers()
+    {
+        if (!PathUtil.IsWindows)
+        {
+            throw new EngineResolutionException("Engines are only available for Windows in this version.");
+        }
+
+        // Windows on ARM can also run the x64 build.
+        return RuntimeInformation.OSArchitecture == Architecture.Arm64
+            ? new[] { "win-arm64", "win-x64" }
+            : new[] { "win-x64" };
+    }
+
+    private async Task<string> DownloadAsync(EngineKind kind, string version, string rid, CancellationToken cancellationToken)
+    {
+        string name = EngineManifest.DirectoryName(kind);
+        EngineRelease? known = _manifest.Find(kind, version, rid);
+        string package = known?.Package ?? EngineManifest.PackageName(kind, rid);
+
+        var registries = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_options.MirrorUrl))
+        {
+            if (!Uri.TryCreate(_options.MirrorUrl, UriKind.Absolute, out Uri? mirror) || (mirror.Scheme != Uri.UriSchemeHttps && mirror.Scheme != Uri.UriSchemeHttp))
+            {
+                throw new EngineResolutionException($"The mirror URL '{_options.MirrorUrl}' is not a valid http(s) address.");
+            }
+
+            registries.Add(_options.MirrorUrl!.TrimEnd('/'));
+        }
+
+        registries.Add(NpmRegistry);
+
+        using HttpClient http = _options.HttpHandler != null ? new HttpClient(_options.HttpHandler, disposeHandler: false) : new HttpClient();
+        http.Timeout = TimeSpan.FromMinutes(5);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("WebCondenser");
+
+        string? integrity = known?.Integrity;
+        if (integrity == null)
+        {
+            // Unknown release: require npm's signature, then consent.
+            integrity = await GetSignedIntegrityAsync(http, registries, package, version, cancellationToken).ConfigureAwait(false);
+            var request = new EngineDownloadRequest(kind, version, package, TarballUrl(registries[0], package, version));
+            if (_options.ConfirmDownload == null || !await _options.ConfirmDownload(request, cancellationToken).ConfigureAwait(false))
+            {
+                throw new EngineResolutionException($"{name} {version} is not a version this release knows, and downloading it was not approved.");
+            }
+        }
+
+        Exception? last = null;
+        foreach (string registry in registries)
+        {
+            Uri url = TarballUrl(registry, package, version);
+            try
+            {
+                _options.Log?.Invoke($"Downloading {name} {version} from {url.Host}...");
+                byte[] tarball = await GetBytesAsync(http, url, cancellationToken).ConfigureAwait(false);
+                if (!MatchesIntegrity(tarball, integrity))
+                {
+                    throw new EngineResolutionException($"The download of {name} {version} from {url.Host} does not match its expected hash and was discarded.");
+                }
+
+                byte[] executable = TarReader.ExtractFile(tarball, EngineManifest.TarballEntry(kind), MaxExecutableBytes)
+                    ?? throw new EngineResolutionException($"The {package} package does not contain {EngineManifest.ExecutableName(kind)}.");
+                return Store(kind, version, rid, executable);
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is InvalidDataException ||
+                                       ex is EngineResolutionException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                last = ex;
+            }
+        }
+
+        throw last as EngineResolutionException
+            ?? new EngineResolutionException($"{name} {version} could not be downloaded: {last?.Message}", last ?? new IOException());
+    }
+
+    private static async Task<string> GetSignedIntegrityAsync(HttpClient http, List<string> registries, string package, string version, CancellationToken cancellationToken)
+    {
+        Exception? last = null;
+        foreach (string registry in registries)
+        {
+            var url = new Uri(registry + "/" + package.Replace("/", "%2F") + "/" + version);
+            try
+            {
+                byte[] body = await GetBytesAsync(http, url, cancellationToken).ConfigureAwait(false);
+                Dictionary<string, object?>? dist = Json.Parse(System.Text.Encoding.UTF8.GetString(body)).AsObject()?.Get("dist").AsObject();
+                string? integrity = dist?.GetString("integrity");
+                IEnumerable<KeyValuePair<string, string>> signatures = (dist?.Get("signatures").AsArray() ?? new List<object?>())
+                    .Select(s => s.AsObject())
+                    .Where(s => s != null && s.GetString("keyid") != null && s.GetString("sig") != null)
+                    .Select(s => new KeyValuePair<string, string>(s!.GetString("keyid")!, s!.GetString("sig")!));
+
+                if (integrity == null || !integrity.StartsWith("sha512-", StringComparison.Ordinal))
+                {
+                    throw new EngineResolutionException($"{url.Host} returned no usable hash for {package} {version}.");
+                }
+
+                if (!NpmSignature.Verify(package, version, integrity, signatures))
+                {
+                    throw new EngineResolutionException($"{package} {version} from {url.Host} carries no valid npm registry signature.");
+                }
+
+                return integrity;
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is FormatException ||
+                                       ex is EngineResolutionException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                last = ex;
+            }
+        }
+
+        throw last as EngineResolutionException
+            ?? new EngineResolutionException($"{package} {version} could not be verified: {last?.Message}", last ?? new IOException());
+    }
+
+    private static Uri TarballUrl(string registry, string package, string version)
+    {
+        // npm serves @scope/name at <registry>/@scope/name/-/name-<version>.tgz.
+        string unscoped = package.Substring(package.LastIndexOf('/') + 1);
+        return new Uri(registry + "/" + package + "/-/" + unscoped + "-" + version + ".tgz");
+    }
+
+    private static async Task<byte[]> GetBytesAsync(HttpClient http, Uri url, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException($"{url.Host} responded {(int)response.StatusCode} for {url.AbsolutePath}.");
+        }
+
+        if (response.Content.Headers.ContentLength > MaxDownloadBytes)
+        {
+            throw new IOException("The download is larger than expected.");
+        }
+
+        using Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > MaxDownloadBytes)
+            {
+                throw new IOException("The download is larger than expected.");
+            }
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static bool MatchesIntegrity(byte[] data, string integrity)
+    {
+        const string Prefix = "sha512-";
+        if (!integrity.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        using SHA512 sha = SHA512.Create();
+        return Convert.ToBase64String(sha.ComputeHash(data)) == integrity.Substring(Prefix.Length);
+    }
+
+    private string Store(EngineKind kind, string version, string rid, byte[] executable)
+    {
+        string directory = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind), version, rid);
+        string target = Path.Combine(directory, EngineManifest.ExecutableName(kind));
+        Directory.CreateDirectory(directory);
+
+        // Write beside the target, then rename.
+        string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.WriteAllBytes(temp, executable);
+        try
+        {
+            File.Move(temp, target);
+        }
+        catch (IOException) when (File.Exists(target))
+        {
+            File.Delete(temp);
+        }
+
+        return target;
+    }
+}

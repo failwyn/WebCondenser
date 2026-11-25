@@ -1,0 +1,126 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace WebCondenser.Tests;
+
+[TestClass]
+public class InputResolverTests
+{
+    private static Bundle NewBundle(TempDir temp, string output, params string[] inputs) =>
+        new Bundle(temp.File("bundleconfig.json"), output, inputs);
+
+    private static string[] Names(TempDir temp, IEnumerable<string> files) =>
+        files.Select(f => WebCondenser.Internal.PathUtil.GetRelativePath(temp.Path, f)!).ToArray();
+
+    [TestMethod]
+    public void Explicit_files_keep_their_config_order()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/b.js", "b");
+        temp.Write("js/a.js", "a");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/b.js", "js/a.js"));
+
+        CollectionAssert.AreEqual(new[] { "js/b.js", "js/a.js" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
+    public void A_missing_file_is_skipped_with_a_warning()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "a");
+        var diagnostics = new List<Diagnostic>();
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/a.js", "js/gone.js"), diagnostics);
+
+        CollectionAssert.AreEqual(new[] { "js/a.js" }, Names(temp, inputs.Files));
+        CollectionAssert.AreEqual(new[] { "js/gone.js" }, Names(temp, inputs.Missing));
+        Assert.AreEqual(DiagnosticCodes.InputNotFound, diagnostics.Single().Code);
+        Assert.AreEqual(DiagnosticSeverity.Warning, diagnostics.Single().Severity);
+    }
+
+    [TestMethod]
+    public void A_glob_expands_in_a_stable_order_and_skips_the_outputs()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/b.js", "b");
+        temp.Write("js/A.js", "a");
+        temp.Write("js/sub/c.js", "c");
+        temp.Write("js/notes.txt", "t");
+        temp.Write("js/all.js", "previous output");
+        temp.Write("js/all.min.js", "previous output");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "js/all.js", "js/**/*.js"));
+
+        CollectionAssert.AreEqual(new[] { "js/A.js", "js/b.js", "js/sub/c.js" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
+    public void An_exclusion_removes_matching_files()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "a");
+        temp.Write("js/a.min.js", "a");
+        temp.Write("js/vendor/v.js", "v");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/**/*.js", "!js/**/*.min.js", "!js/vendor/**"));
+
+        CollectionAssert.AreEqual(new[] { "js/a.js" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
+    public void A_folder_contributes_its_files_of_the_output_type()
+    {
+        using var temp = new TempDir();
+        temp.Write("css/b.css", "b");
+        temp.Write("css/a.css", "a");
+        temp.Write("css/skip.js", "x");
+        temp.Write("css/sub/deep.css", "d");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.css", "css"));
+
+        CollectionAssert.AreEqual(new[] { "css/a.css", "css/b.css" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
+    public void Explicit_files_come_before_and_are_not_repeated_by_a_glob()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/core.js", "c");
+        temp.Write("js/a.js", "a");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/core.js", "js/*.js"));
+
+        CollectionAssert.AreEqual(new[] { "js/core.js", "js/a.js" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
+    public void A_pattern_that_matches_nothing_warns()
+    {
+        using var temp = new TempDir();
+        var diagnostics = new List<Diagnostic>();
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "nowhere/**/*.js"), diagnostics);
+
+        Assert.IsEmpty(inputs.Files);
+        Assert.AreEqual(DiagnosticCodes.PatternMatchedNothing, diagnostics.Single().Code);
+    }
+
+    [TestMethod]
+    public void Files_are_returned_as_spelled_on_disk()
+    {
+        if (Path.DirectorySeparatorChar != '\\')
+        {
+            Assert.Inconclusive("Case-insensitive file systems only.");
+        }
+
+        using var temp = new TempDir();
+        temp.Write("js/helpButton.js", "x");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "JS/helpbutton.js"));
+
+        CollectionAssert.AreEqual(new[] { "js/helpButton.js" }, Names(temp, inputs.Files));
+    }
+}

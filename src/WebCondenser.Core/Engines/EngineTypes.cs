@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace WebCondenser.Engines;
+
+public enum EngineKind
+{
+    Esbuild,
+}
+
+public enum EngineSource
+{
+    // A path supplied by the host.
+    Explicit,
+
+    // The WebCondenser.Build package referenced by the project.
+    NuGetPackage,
+
+    // The per-user download cache.
+    Cache,
+
+    // Just downloaded into the cache.
+    Download,
+
+    // A read-only copy shipped next to the host.
+    Embedded,
+}
+
+public sealed class EngineLocation
+{
+    internal EngineLocation(EngineKind kind, string path, string? version, EngineSource source)
+    {
+        Kind = kind;
+        Path = path;
+        Version = version;
+        Source = source;
+    }
+
+    public EngineKind Kind { get; }
+
+    public string Path { get; }
+
+    // Null when the source does not record a version.
+    public string? Version { get; }
+
+    public EngineSource Source { get; }
+}
+
+public sealed class EngineDownloadRequest
+{
+    internal EngineDownloadRequest(EngineKind kind, string version, string package, Uri url)
+    {
+        Kind = kind;
+        Version = version;
+        Package = package;
+        Url = url;
+    }
+
+    public EngineKind Kind { get; }
+
+    public string Version { get; }
+
+    public string Package { get; }
+
+    public Uri Url { get; }
+}
+
+public sealed class EngineResolverOptions
+{
+    // Defaults to %LOCALAPPDATA%\WebCondenser\tools.
+    public string? CacheDirectory { get; set; }
+
+    // npm-compatible registry tried before npmjs.org. Take it from user or machine settings only.
+    public string? MirrorUrl { get; set; }
+
+    public bool AllowDownload { get; set; } = true;
+
+    // Folder holding engines shipped with the host, laid out as <engine>\<rid>\.
+    public string? EmbeddedDirectory { get; set; }
+
+    // Engine paths supplied by the host; these win over every other source.
+    public IDictionary<EngineKind, string> ExplicitPaths { get; } = new Dictionary<EngineKind, string>();
+
+    // Asked before downloading a release without a known hash; no callback means no.
+    public Func<EngineDownloadRequest, CancellationToken, Task<bool>>? ConfirmDownload { get; set; }
+
+    public Action<string>? Log { get; set; }
+
+    internal HttpMessageHandler? HttpHandler { get; set; }
+}
+
+public sealed class EngineResolutionException : Exception
+{
+    public EngineResolutionException(string message)
+        : base(message)
+    {
+    }
+
+    public EngineResolutionException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
