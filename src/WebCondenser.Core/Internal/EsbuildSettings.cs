@@ -7,7 +7,8 @@ namespace WebCondenser.Internal;
 // Translates a bundle's "minify" options into esbuild flags.
 internal sealed class EsbuildSettings
 {
-    public const string DefaultTarget = "es2017";
+    // esnext leaves the author's syntax as written; a lower target makes esbuild rewrite it.
+    public const string DefaultTarget = "esnext";
 
     private static readonly Regex TargetPattern = new Regex(@"^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*$", RegexOptions.CultureInvariant);
 

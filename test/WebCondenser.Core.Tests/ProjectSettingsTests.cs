@@ -164,18 +164,19 @@ public class ProjectSettingsTests
         var processor = new BundleProcessor(new BundleProcessorOptions { EsbuildPath = TestEngine.EsbuildPath, Force = true });
         string config = temp.File("bundleconfig.json");
 
-        // No settings file: es2017, so ?? (an es2020 feature) is rewritten.
+        // No settings file: syntax is left as written.
         processor.Process(new Bundle(config, "out/default.min.js", new[] { "js/a.js" }));
-        Assert.DoesNotContain("??", temp.Read("out/default.min.js"));
+        StringAssert.Contains(temp.Read("out/default.min.js"), "??");
 
-        temp.Write("webcondenser.json", @"{ ""target"": ""es2020"" }");
+        // es2019 has no ??, so it is rewritten.
+        temp.Write("webcondenser.json", @"{ ""target"": ""es2019"" }");
         BundleResult project = processor.Process(new Bundle(config, "out/project.min.js", new[] { "js/a.js" }));
         Assert.IsEmpty(project.Diagnostics);
-        StringAssert.Contains(temp.Read("out/project.min.js"), "??");
+        Assert.DoesNotContain("??", temp.Read("out/project.min.js"));
 
-        var own = new MinifySettings(new Dictionary<string, object?> { ["target"] = "es2017" });
+        var own = new MinifySettings(new Dictionary<string, object?> { ["target"] = "esnext" });
         processor.Process(new Bundle(config, "out/bundle.min.js", new[] { "js/a.js" }, own));
-        Assert.DoesNotContain("??", temp.Read("out/bundle.min.js"));
+        StringAssert.Contains(temp.Read("out/bundle.min.js"), "??");
     }
 
     [TestMethod]

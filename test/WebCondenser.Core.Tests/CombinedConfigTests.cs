@@ -341,13 +341,13 @@ public class CombinedConfigTests
 
         processor.ProcessProject(temp.Path);
         Assert.IsTrue(processor.ProcessProject(temp.Path).Bundles[0].UpToDate);
-        Assert.DoesNotContain("??", temp.Read("out/app.min.js"));
+        StringAssert.Contains(temp.Read("out/app.min.js"), "??");
 
         File.SetLastWriteTimeUtc(temp.File("out/app.min.js"), DateTime.UtcNow.AddMinutes(-5));
-        temp.Write("webcondenser.json", @"{ ""target"": ""es2020"" }");
+        temp.Write("webcondenser.json", @"{ ""target"": ""es2019"" }");
         BundleResult rebuilt = processor.ProcessProject(temp.Path).Bundles[0];
 
         Assert.IsFalse(rebuilt.UpToDate);
-        StringAssert.Contains(temp.Read("out/app.min.js"), "??");
+        Assert.DoesNotContain("??", temp.Read("out/app.min.js"));
     }
 }

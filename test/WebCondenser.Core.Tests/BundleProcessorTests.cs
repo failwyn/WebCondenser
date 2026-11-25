@@ -324,6 +324,59 @@ public class BundleProcessorTests
     }
 
     [TestMethod]
+    public void Modern_syntax_is_left_as_written_and_no_helpers_reach_the_global_scope()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "(function () {\n  class Point { x = 1; static origin = new Point(); }\n  window.merged = function (first, second) { return { ...first, ...second, at: first?.at ?? Point.origin }; };\n})();\n");
+        temp.Write("js/b.js", "(function () {\n  window.copy = function (value) { const { skip, ...rest } = value; return { ...rest }; };\n})();\n");
+
+        BundleResult result = NewProcessor().Process(NewBundle(temp, "out/all.min.js", new[] { "js/a.js", "js/b.js" }));
+
+        AssertNoProblems(result);
+        string[] lines = temp.Read("out/all.min.js").Split('\n');
+        Assert.HasCount(2, lines);
+        StringAssert.Contains(lines[0], "...");
+        StringAssert.Contains(lines[0], "?.");
+        StringAssert.Contains(lines[0], "??");
+        StringAssert.Contains(lines[0], "static origin=");
+        Assert.IsTrue(lines.All(l => l.StartsWith("(", StringComparison.Ordinal)), "each file still starts with its own wrapper, with nothing declared before it");
+    }
+
+    [TestMethod]
+    public void A_target_below_the_scripts_own_syntax_is_refused()
+    {
+        using var temp = new TempDir();
+        string spread = temp.Write("js/a.js", "(function () {\n  window.merged = function (first, second) { return { ...first, ...second }; };\n})();\n");
+        temp.Write("js/plain.js", "var plain = 1;\n");
+        var minify = new Dictionary<string, object?> { ["target"] = "es2017" };
+
+        BundleResult result = NewProcessor().Process(NewBundle(temp, "out/all.min.js", new[] { "js/a.js", "js/plain.js" }, minify: minify));
+
+        Assert.IsFalse(result.Success);
+        Diagnostic error = result.Diagnostics.Single();
+        Assert.AreEqual(DiagnosticCodes.TargetTooLow, error.Code);
+        Assert.AreEqual(spread, error.File);
+        StringAssert.Contains(error.Message, "es2017");
+        StringAssert.Contains(error.Message, "__spreadValues");
+        Assert.IsFalse(temp.Exists("out/all.min.js"));
+    }
+
+    [TestMethod]
+    public void A_lower_target_is_fine_when_the_scripts_fit_it()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "var __extends = function (d, b) { d.prototype = b.prototype; };\nvar settings = window.settings == null ? {} : window.settings;\n");
+        var minify = new Dictionary<string, object?> { ["target"] = "es2015" };
+
+        BundleResult result = NewProcessor().Process(NewBundle(temp, "out/all.min.js", new[] { "js/a.js" }, minify: minify));
+
+        AssertNoProblems(result);
+        string min = temp.Read("out/all.min.js");
+        StringAssert.Contains(min, "__extends");
+        Assert.DoesNotContain("??", min, "the minifier may not use syntax newer than the target");
+    }
+
+    [TestMethod]
     public void Many_inputs_are_split_across_command_lines()
     {
         using var temp = new TempDir();

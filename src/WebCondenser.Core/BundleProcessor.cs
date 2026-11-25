@@ -14,7 +14,7 @@ public sealed class BundleProcessorOptions
     // Full path to esbuild; only needed when minifying.
     public string? EsbuildPath { get; set; }
 
-    // Target used when neither the bundle nor webcondenser.json sets one. Defaults to es2017.
+    // Target used when neither the bundle nor webcondenser.json sets one. Defaults to esnext.
     public string? DefaultTarget { get; set; }
 
     // Minify even when the outputs are newer than every input.
@@ -234,7 +234,8 @@ public sealed class BundleProcessor
         Directory.CreateDirectory(temp);
         try
         {
-            EsbuildRunResult run = new EsbuildRunner(esbuild!).Minify(
+            var runner = new EsbuildRunner(esbuild!);
+            EsbuildRunResult run = runner.Minify(
                 inputs,
                 bundle.BaseDirectory,
                 temp,
@@ -254,6 +255,17 @@ public sealed class BundleProcessor
                 }
 
                 return;
+            }
+
+            // A target below the scripts' own syntax would put esbuild's helpers in the global scope.
+            if (bundle.Kind == AssetKind.JavaScript && esbuildSettings.Target != EsbuildSettings.DefaultTarget)
+            {
+                List<Diagnostic> lowered = runner.FindInjectedHelpers(inputs, bundle.BaseDirectory, Path.Combine(temp, "probe"), esbuildSettings.Target, cancellationToken);
+                if (lowered.Count > 0)
+                {
+                    result.DiagnosticList.AddRange(lowered);
+                    return;
+                }
             }
 
             string content = Join(bundle, inputs, run.Parts, minFile, out SourceMap? map);

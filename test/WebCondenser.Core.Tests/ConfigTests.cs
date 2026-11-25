@@ -127,7 +127,7 @@ public class ConfigTests
         EsbuildSettings settings = EsbuildSettings.FromBundle(new Bundle(ConfigPath, "a.js", new[] { "b.js" }), null, diagnostics);
 
         CollectionAssert.AreEqual(
-            new[] { "--minify-whitespace", "--minify-identifiers", "--minify-syntax", "--target=es2017", "--charset=utf8", "--legal-comments=inline" },
+            new[] { "--minify-whitespace", "--minify-identifiers", "--minify-syntax", "--target=esnext", "--charset=utf8", "--legal-comments=inline" },
             settings.ToArguments().ToArray());
         Assert.IsEmpty(diagnostics);
     }
@@ -185,6 +185,6 @@ public class ConfigTests
 
         Assert.HasCount(4, diagnostics);
         Assert.IsTrue(diagnostics.All(d => d.Severity == DiagnosticSeverity.Warning && d.Code == DiagnosticCodes.OptionNotSupported));
-        Assert.AreEqual("es2017", settings.Target, "a target that could smuggle in extra flags is rejected");
+        Assert.AreEqual("esnext", settings.Target, "a target that could smuggle in extra flags is rejected");
     }
 }

@@ -28,6 +28,9 @@ internal sealed class EsbuildRunner
     private static readonly Regex Header = new Regex(@"^\S+ \[(ERROR|WARNING)\] (.*)$", RegexOptions.CultureInvariant);
     private static readonly Regex Location = new Regex(@"^\s{4}(.+):(\d+):(\d+):$", RegexOptions.CultureInvariant);
 
+    // A helper esbuild adds at the top of an un-minified file, such as "var __defProp = ...".
+    private static readonly Regex HelperDeclaration = new Regex(@"^var (__[A-Za-z]+) = ", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
     private readonly string _executable;
 
     public EsbuildRunner(string executable)
@@ -51,11 +54,69 @@ internal sealed class EsbuildRunner
         bool reportWarnings,
         CancellationToken cancellationToken)
     {
+        var flags = new List<string>(settings.ToArguments());
+        if (sourceMap)
+        {
+            flags.Add("--sourcemap=external");
+            flags.Add("--sources-content=false");
+        }
+
+        return Execute(inputs, workingDirectory, outputDirectory, flags, css, reportWarnings, cancellationToken);
+    }
+
+    // Finds inputs esbuild would rewrite with global helper functions because the target is too low.
+    public List<Diagnostic> FindInjectedHelpers(
+        IReadOnlyList<string> inputs,
+        string workingDirectory,
+        string probeDirectory,
+        string target,
+        CancellationToken cancellationToken)
+    {
+        var found = new List<Diagnostic>();
+        string[] flags = { "--target=" + target, "--charset=utf8" };
+        EsbuildRunResult probe = Execute(inputs, workingDirectory, probeDirectory, flags, css: false, reportWarnings: false, cancellationToken);
+        if (!probe.Success)
+        {
+            return found;
+        }
+
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            string output = File.ReadAllText(probe.Parts[i]);
+            string source = File.ReadAllText(inputs[i]);
+            List<string> helpers = HelperDeclaration.Matches(output)
+                .Cast<Match>()
+                .Select(m => m.Groups[1].Value)
+                .Where(name => source.IndexOf(name, StringComparison.Ordinal) < 0)
+                .Distinct()
+                .ToList();
+            if (helpers.Count > 0)
+            {
+                found.Add(new Diagnostic(
+                    DiagnosticSeverity.Error,
+                    DiagnosticCodes.TargetTooLow,
+                    $"This file uses syntax newer than the target '{target}'. Rewriting it would add helper functions to the global scope ({string.Join(", ", helpers)}). Raise the target.",
+                    inputs[i]));
+            }
+        }
+
+        return found;
+    }
+
+    private EsbuildRunResult Execute(
+        IReadOnlyList<string> inputs,
+        string workingDirectory,
+        string outputDirectory,
+        IEnumerable<string> flags,
+        bool css,
+        bool reportWarnings,
+        CancellationToken cancellationToken)
+    {
         var result = new EsbuildRunResult { Success = true };
         string partExtension = css ? ".css" : ".js";
 
         var common = new StringBuilder();
-        foreach (string argument in settings.ToArguments())
+        foreach (string argument in flags)
         {
             common.Append(' ').Append(argument);
         }
@@ -67,11 +128,6 @@ internal sealed class EsbuildRunner
             .Distinct(StringComparer.OrdinalIgnoreCase))
         {
             common.Append(' ').Append(ProcessRunner.Quote("--loader:" + extension + "=" + (css ? "css" : "js")));
-        }
-
-        if (sourceMap)
-        {
-            common.Append(" --sourcemap=external --sources-content=false");
         }
 
         common.Append(" --log-level=").Append(reportWarnings ? "warning" : "error");
