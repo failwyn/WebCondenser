@@ -1,0 +1,41 @@
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.VisualStudio.Extensibility;
+
+namespace WebCondenser.Vsix;
+
+[VisualStudioContribution]
+internal sealed class WebCondenserExtension : Extension
+{
+    public override ExtensionConfiguration ExtensionConfiguration => new()
+    {
+        Metadata = new(
+            id: "WebCondenser.0d1d41cb-2ab9-4046-a745-97eeaa6d3cdc",
+            version: this.ExtensionAssemblyVersion,
+            publisherName: "failwyn",
+            displayName: "WebCondenser",
+            description: "Compiles Sass, then bundles and minifies JavaScript and CSS, from bundleconfig.json, compilerconfig.json or webcondenser.json.")
+        {
+            DotnetTargetVersions = new[] { DotnetTarget.Custom("net10.0") },
+        },
+
+        // Loaded with the solution so that file changes are seen from the start.
+        LoadedWhen = ActivationConstraint.SolutionState(SolutionState.Exists),
+    };
+
+    protected override void InitializeServices(IServiceCollection serviceCollection)
+    {
+        base.InitializeServices(serviceCollection);
+        serviceCollection.AddSingleton<OutputLog>();
+        serviceCollection.AddSingleton<EngineProvider>();
+        serviceCollection.AddSingleton<ProjectBuilder>();
+        serviceCollection.AddSingleton<SolutionWatcher>();
+    }
+
+    protected override async Task OnInitializedAsync(VisualStudioExtensibility extensibility, CancellationToken cancellationToken)
+    {
+        await base.OnInitializedAsync(extensibility, cancellationToken);
+        this.ServiceProvider.GetRequiredService<SolutionWatcher>().Start();
+    }
+}

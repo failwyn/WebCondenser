@@ -3,6 +3,7 @@
     <Project Path="src/WebCondenser.Build/WebCondenser.Build.csproj" />
     <Project Path="src/WebCondenser.Cli/WebCondenser.Cli.csproj" />
     <Project Path="src/WebCondenser.Core/WebCondenser.Core.csproj" />
+    <Project Path="src/WebCondenser.Vsix/WebCondenser.Vsix.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/WebCondenser.Build.Tests/WebCondenser.Build.Tests.csproj" />

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using WebCondenser.Engines;
+using WebCondenser.Internal;
 
 namespace WebCondenser;
 
@@ -116,6 +117,32 @@ public sealed class ProjectProcessor
         }
 
         return engines;
+    }
+
+    // Every file a build of this path may write.
+    public static IReadOnlyCollection<string> Outputs(string path)
+    {
+        Work work = Work.Load(path);
+        var files = new HashSet<string>(PathUtil.PathComparer);
+        foreach (CompileEntry entry in work.Entries.Where(e => e.IsSass))
+        {
+            files.Add(entry.OutputPath);
+            if (entry.MinifiesOutput)
+            {
+                string min = Bundle.GetMinFileName(entry.OutputPath);
+                files.UnionWith(new[] { min, min + ".map", min + ".gz" });
+            }
+        }
+
+        foreach (Bundle bundle in work.Bundles.Where(b => b.Kind != AssetKind.Html))
+        {
+            // A file can be minified in place, which makes the bundle's "output" one of its sources.
+            IReadOnlyList<string> inputs = InputResolver.Resolve(bundle).Files;
+            string[] written = { bundle.OutputFile, bundle.OutputFile + ".gz", bundle.MinFile, bundle.MinFile + ".map", bundle.MinFile + ".gz" };
+            files.UnionWith(written.Where(f => !inputs.Contains(f, PathUtil.PathComparer)));
+        }
+
+        return files;
     }
 
     public ProjectResult Process(string path, CancellationToken cancellationToken = default)
