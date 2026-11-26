@@ -72,6 +72,42 @@ public sealed class EngineResolver
         return new EngineLocation(kind, path, version, EngineSource.Download);
     }
 
+    // Copies an engine into a tools folder laid out as the build package carries it.
+    public async Task<EngineLocation> ExportAsync(
+        EngineKind kind,
+        string toolsDirectory,
+        string? version = null,
+        string? runtimeIdentifier = null,
+        CancellationToken cancellationToken = default)
+    {
+        EngineLocation installed = await InstallAsync(kind, version, runtimeIdentifier, cancellationToken).ConfigureAwait(false);
+        string name = EngineManifest.DirectoryName(kind);
+        string executable = EngineManifest.ExecutablePath(kind);
+        string source = installed.Path.Substring(0, installed.Path.Length - executable.Length - 1);
+        string rid = Path.GetFileName(source);
+        string tools = Path.GetFullPath(toolsDirectory);
+        string target = Path.Combine(tools, name, rid);
+
+        if (Directory.Exists(target))
+        {
+            Directory.Delete(target, recursive: true);
+        }
+
+        foreach (string relative in EngineManifest.PackagedFiles(kind))
+        {
+            string file = Path.Combine(source, relative.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(file))
+            {
+                string copy = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy, overwrite: true);
+            }
+        }
+
+        BuildPackage.WriteEngineVersion(tools, kind, installed.Version!);
+        return new EngineLocation(kind, Path.Combine(target, executable), installed.Version, installed.Source);
+    }
+
     public async Task<EngineLocation> ResolveAsync(
         EngineKind kind,
         string? projectDirectory = null,
@@ -111,12 +147,17 @@ public sealed class EngineResolver
         }
 
         string[] rids = GetRuntimeIdentifiers();
+        bool hasPackage = false;
 
-        if (!string.IsNullOrEmpty(projectDirectory))
+        if (!string.IsNullOrEmpty(_options.PackageDirectory) || !string.IsNullOrEmpty(projectDirectory))
         {
-            BuildPackage? package = NuGetPackageProbe.Find(projectDirectory!);
+            BuildPackage? package = !string.IsNullOrEmpty(_options.PackageDirectory)
+                ? BuildPackage.At(_options.PackageDirectory!)
+                : NuGetPackageProbe.Find(projectDirectory!);
             if (package != null)
             {
+                hasPackage = true;
+
                 // The package's engine is used unless the project pins a different version.
                 string? packageVersion = package.GetEngineVersion(kind);
                 if (pinned == null || pinned == packageVersion)
@@ -183,8 +224,12 @@ public sealed class EngineResolver
         string reason = downloadError != null
             ? " " + downloadError.Message
             : _options.AllowDownload ? string.Empty : " Downloads are turned off.";
+        string expected = Path.Combine(_cacheDirectory, name, version, rids[0]);
+        string advice = hasPackage
+            ? $"Put the engine in '{expected}'."
+            : $"Reference the {NuGetPackageProbe.PackageId} package in the project, or put the engine in '{expected}'.";
         throw new EngineResolutionException(
-            $"{name} {version} was not found.{reason} Reference the {NuGetPackageProbe.PackageId} package in the project, or put the engine in '{Path.Combine(_cacheDirectory, name, version, rids[0])}'.",
+            $"{name} {version} was not found.{reason} {advice}",
             (Exception?)downloadError ?? new FileNotFoundException(executable));
     }
 

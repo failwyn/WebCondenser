@@ -72,6 +72,10 @@ internal sealed class EngineManifest
         kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot" } : new[] { "esbuild.exe" };
 
     // Folder inside the npm tarball that holds the engine.
+    // What a package carries: the files that run, and the licence where the download has one.
+    public static string[] PackagedFiles(EngineKind kind) =>
+        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot", "src/LICENSE" } : new[] { "esbuild.exe" };
+
     public static string ArchiveRoot(EngineKind kind) => kind == EngineKind.Sass ? "package/dart-sass/" : "package/";
 
     public static string PackageName(EngineKind kind, string rid)

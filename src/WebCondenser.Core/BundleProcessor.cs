@@ -451,6 +451,15 @@ public sealed class BundleProcessor
         }
 
         byte[] content = File.ReadAllBytes(source);
+
+        // Runtimes compress to different bytes, so the copy is compared by what it holds.
+        if (File.Exists(target) && Holds(target, content))
+        {
+            File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+            result.AddFile(target, false);
+            return;
+        }
+
         using var buffer = new MemoryStream();
         using (var gzip = new GZipStream(buffer, CompressionLevel.Optimal, leaveOpen: true))
         {
@@ -458,6 +467,40 @@ public sealed class BundleProcessor
         }
 
         Write(target, buffer.ToArray(), result, touchWhenUnchanged: true);
+    }
+
+    private static bool Holds(string gzipFile, byte[] content)
+    {
+        try
+        {
+            using var gzip = new GZipStream(File.OpenRead(gzipFile), CompressionMode.Decompress);
+            var buffer = new byte[81920];
+            int position = 0;
+            int read;
+            while ((read = gzip.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (position + read > content.Length)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < read; i++)
+                {
+                    if (buffer[i] != content[position + i])
+                    {
+                        return false;
+                    }
+                }
+
+                position += read;
+            }
+
+            return position == content.Length;
+        }
+        catch (Exception ex) when (ex is InvalidDataException || ex is IOException)
+        {
+            return false;
+        }
     }
 
     private static void Write(string file, byte[] content, BundleResult result, bool touchWhenUnchanged) =>

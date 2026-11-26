@@ -92,6 +92,9 @@ public sealed class EngineResolverOptions
     // Folder holding engines shipped with the host, laid out as <engine>\<rid>\.
     public string? EmbeddedDirectory { get; set; }
 
+    // The WebCondenser.Build package folder, when the host knows it; otherwise it is looked up from the project.
+    public string? PackageDirectory { get; set; }
+
     // Engine paths supplied by the host; these win over every other source.
     public IDictionary<EngineKind, string> ExplicitPaths { get; } = new Dictionary<EngineKind, string>();
 

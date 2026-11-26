@@ -251,6 +251,72 @@ public class ProjectProcessorTests
     }
 
     [TestMethod]
+    public async Task A_package_folder_named_by_the_host_is_used_without_reading_the_project()
+    {
+        using var temp = new TempDir();
+        string package = temp.File("packages/WebCondenser.Build.1.4.0");
+        string exe = temp.Write($"packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
+        temp.Write("packages/WebCondenser.Build.1.4.0/tools/engines.json", "{ \"esbuild\": \"0.28.2\" }");
+        var messages = new List<string>();
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, PackageDirectory = package, Log = messages.Add };
+        temp.Write("app/webcondenser.json", "{ \"engines\": { \"esbuild\": \"0.28.1\" } }");
+
+        EngineLocation fromPackage = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
+        EngineResolutionException pinned = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+            () => new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app")));
+
+        Assert.AreEqual(EngineSource.NuGetPackage, fromPackage.Source);
+        Assert.AreEqual(exe, fromPackage.Path);
+        Assert.AreEqual("0.28.2", fromPackage.Version);
+        StringAssert.Contains(messages.Single(), "WebCondenser.Build 1.4.0 package carries 0.28.2");
+        Assert.DoesNotContain("Reference the", pinned.Message, "the project already has the package");
+    }
+
+    [TestMethod]
+    public async Task Exporting_writes_the_layout_a_package_carries()
+    {
+        using var temp = new TempDir();
+        byte[] sass = TarBuilder.Create(
+            ("package/dart-sass/sass.bat", Encoding.ASCII.GetBytes("bat")),
+            ("package/dart-sass/src/dart.exe", Encoding.ASCII.GetBytes("dart")),
+            ("package/dart-sass/src/sass.snapshot", Encoding.ASCII.GetBytes("snapshot")),
+            ("package/dart-sass/src/LICENSE", Encoding.ASCII.GetBytes("licence")));
+        byte[] esbuild = TarBuilder.Create(
+            ("package/esbuild.exe", Encoding.ASCII.GetBytes("esbuild")),
+            ("package/README.md", Encoding.ASCII.GetBytes("readme")));
+        string Integrity(byte[] bytes)
+        {
+            using SHA512 sha = SHA512.Create();
+            return "sha512-" + Convert.ToBase64String(sha.ComputeHash(bytes));
+        }
+
+        var manifest = new EngineManifest(new[]
+        {
+            new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineManifest.PackageName(EngineKind.Sass, Rid), Integrity(sass)),
+            new EngineRelease(EngineKind.Esbuild, "8.8.8", Rid, EngineManifest.PackageName(EngineKind.Esbuild, Rid), Integrity(esbuild)),
+        });
+        var handler = new FakeHttpHandler(uri => FakeHttpHandler.Bytes(uri.AbsoluteUri.Contains("sass") ? sass : esbuild));
+        var resolver = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler }, manifest);
+        string tools = temp.File("tools");
+
+        EngineLocation first = await resolver.ExportAsync(EngineKind.Sass, tools, "9.9.9", Rid);
+        await resolver.ExportAsync(EngineKind.Esbuild, tools, "8.8.8", Rid);
+
+        Assert.AreEqual(temp.File($"tools/sass/{Rid}/src/dart.exe"), first.Path);
+        Assert.AreEqual("snapshot", temp.Read($"tools/sass/{Rid}/src/sass.snapshot"));
+        Assert.AreEqual("licence", temp.Read($"tools/sass/{Rid}/src/LICENSE"));
+        Assert.IsFalse(temp.Exists($"tools/sass/{Rid}/sass.bat"), "only what runs and its licence are carried");
+        Assert.AreEqual("esbuild", temp.Read($"tools/esbuild/{Rid}/esbuild.exe"));
+        Assert.IsFalse(temp.Exists($"tools/esbuild/{Rid}/README.md"));
+        Assert.AreEqual("{ \"esbuild\": \"8.8.8\", \"sass\": \"9.9.9\" }", temp.Read("tools/engines.json").Trim());
+
+        var fromTools = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("other"), AllowDownload = false, PackageDirectory = temp.Path });
+        EngineLocation found = await fromTools.ResolveAsync(EngineKind.Sass);
+        Assert.AreEqual(EngineSource.NuGetPackage, found.Source);
+        Assert.AreEqual("9.9.9", found.Version);
+    }
+
+    [TestMethod]
     public async Task Installing_rejects_an_unknown_platform_or_version()
     {
         using var temp = new TempDir();

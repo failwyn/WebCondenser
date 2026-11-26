@@ -333,6 +333,24 @@ public class CliTests
     }
 
     [TestMethod]
+    public void Seeding_can_write_the_layout_a_build_package_carries()
+    {
+        using TempDir temp = NewProject();
+        FillCache(temp, "seed", "0.28.1", "1.104.1");
+
+        Outcome run = Run(
+            "seed-engines", temp.Path, "--engine-cache", temp.File("seed"), "--tools", temp.File("tools"),
+            "--esbuild-version", "0.28.1", "--sass-version", "1.104.1");
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "tools: " + temp.File("tools"));
+        Assert.IsTrue(temp.Exists($"tools/esbuild/{Rid}/esbuild.exe"));
+        Assert.IsTrue(temp.Exists($"tools/sass/{Rid}/src/dart.exe"));
+        Assert.IsTrue(temp.Exists($"tools/sass/{Rid}/src/sass.snapshot"));
+        Assert.AreEqual("{ \"esbuild\": \"0.28.1\", \"sass\": \"1.104.1\" }", temp.Read("tools/engines.json").Trim());
+    }
+
+    [TestMethod]
     public void A_broken_settings_file_is_reported_by_every_command()
     {
         using TempDir temp = NewProject();

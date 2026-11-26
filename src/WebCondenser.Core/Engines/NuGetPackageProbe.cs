@@ -21,6 +21,35 @@ internal sealed class BuildPackage
 
     public string ToolsDirectory => Path.Combine(Directory, "tools");
 
+    // A package folder is named after its version, or after the id and version.
+    public static BuildPackage At(string directory)
+    {
+        string full = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string name = Path.GetFileName(full);
+        string prefix = NuGetPackageProbe.PackageId + ".";
+        return new BuildPackage(full, name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? name.Substring(prefix.Length) : name);
+    }
+
+    public static void WriteEngineVersion(string toolsDirectory, EngineKind kind, string version)
+    {
+        string file = Path.Combine(toolsDirectory, "engines.json");
+        var versions = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (File.Exists(file))
+        {
+            foreach (KeyValuePair<string, object?> pair in Json.Parse(File.ReadAllText(file)).AsObject() ?? new Dictionary<string, object?>())
+            {
+                if (pair.Value is string value)
+                {
+                    versions[pair.Key] = value;
+                }
+            }
+        }
+
+        versions[EngineManifest.DirectoryName(kind)] = version;
+        string body = string.Join(", ", versions.Select(v => Json.Quote(v.Key) + ": " + Json.Quote(v.Value)));
+        File.WriteAllText(file, "{ " + body + " }" + Environment.NewLine);
+    }
+
     // The package records its engine versions in tools\engines.json: { "esbuild": "0.28.2" }.
     public string? GetEngineVersion(EngineKind kind)
     {

@@ -1,0 +1,38 @@
+<Project>
+
+  <!--
+    Set in the project file to change what happens on build:
+      RunWebCondenser             false turns the build and clean steps off
+      WebCondenserTarget          esbuild target when neither a bundle nor webcondenser.json sets one
+      WebCondenserForce           true rebuilds even when the outputs are up to date
+      WebCondenserOffline         true never downloads an engine
+      WebCondenserEngineWarnings  true also reports esbuild warnings
+      WebCondenserAllowUnlistedEngines  true downloads a pinned engine version this package has no hash for
+  -->
+  <PropertyGroup>
+    <WebCondenserPackageDirectory>$(MSBuildThisFileDirectory)..\</WebCondenserPackageDirectory>
+    <WebCondenserTaskAssembly Condition="'$(WebCondenserTaskAssembly)' == ''">$(WebCondenserPackageDirectory)tasks\netstandard2.0\WebCondenser.Build.dll</WebCondenserTaskAssembly>
+  </PropertyGroup>
+
+  <UsingTask TaskName="WebCondenser.Build.BuildTask" AssemblyFile="$(WebCondenserTaskAssembly)" />
+  <UsingTask TaskName="WebCondenser.Build.CleanTask" AssemblyFile="$(WebCondenserTaskAssembly)" />
+
+  <Target Name="WebCondenserBuild" BeforeTargets="PrepareForBuild" Condition="'$(RunWebCondenser)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+    <WebCondenser.Build.BuildTask
+      ProjectDirectory="$(MSBuildProjectDirectory)"
+      ProjectFile="$(MSBuildProjectFullPath)"
+      PackageDirectory="$(WebCondenserPackageDirectory)"
+      Target="$(WebCondenserTarget)"
+      Force="$(WebCondenserForce)"
+      Offline="$(WebCondenserOffline)"
+      EngineWarnings="$(WebCondenserEngineWarnings)"
+      AllowUnlistedEngines="$(WebCondenserAllowUnlistedEngines)" />
+  </Target>
+
+  <Target Name="WebCondenserClean" AfterTargets="CoreClean" Condition="'$(RunWebCondenser)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+    <WebCondenser.Build.CleanTask
+      ProjectDirectory="$(MSBuildProjectDirectory)"
+      ProjectFile="$(MSBuildProjectFullPath)" />
+  </Target>
+
+</Project>

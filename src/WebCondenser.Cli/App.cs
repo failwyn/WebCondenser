@@ -277,7 +277,7 @@ internal sealed class App
 
     private async Task<int> SeedEnginesAsync(CommandLine command, CancellationToken cancellationToken)
     {
-        command.Allow("esbuild-version", "sass-version", "engine-cache", "mirror", "arch", "allow-unlisted-engines", "quiet");
+        command.Allow("esbuild-version", "sass-version", "engine-cache", "mirror", "arch", "tools", "allow-unlisted-engines", "quiet");
         string directory = ProjectDirectory(TargetPath(command));
         bool quiet = command.Has("quiet");
 
@@ -289,6 +289,7 @@ internal sealed class App
         }
 
         string[] platforms = Platforms(command.Get("arch"));
+        string? tools = command.Get("tools") is string folder ? Path.GetFullPath(folder, CurrentDirectory) : null;
         var resolver = new EngineResolver(EngineOptions(command, quiet));
         bool failed = false;
 
@@ -299,7 +300,9 @@ internal sealed class App
             {
                 try
                 {
-                    EngineLocation engine = await resolver.InstallAsync(kind, version, platform, cancellationToken).ConfigureAwait(false);
+                    EngineLocation engine = tools == null
+                        ? await resolver.InstallAsync(kind, version, platform, cancellationToken).ConfigureAwait(false)
+                        : await resolver.ExportAsync(kind, tools, version, platform, cancellationToken).ConfigureAwait(false);
                     if (!quiet)
                     {
                         _out.WriteLine($"{Name(kind),-8} {version,-10} {platform,-10} {(engine.Source == EngineSource.Download ? "downloaded" : "already present")}");
@@ -313,7 +316,11 @@ internal sealed class App
             }
         }
 
-        if (!quiet)
+        if (!quiet && tools != null)
+        {
+            _out.WriteLine("tools: " + tools);
+        }
+        else if (!quiet)
         {
             _out.WriteLine("cache: " + resolver.CacheDirectory);
             if (command.Has("engine-cache"))

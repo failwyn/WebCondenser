@@ -236,6 +236,32 @@ public class BundleProcessorTests
     }
 
     [TestMethod]
+    public void A_compressed_copy_with_the_same_content_is_left_alone()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/one.js", One);
+        Bundle bundle = NewBundle(temp, "out/all.min.js", new[] { "js/one.js" }, minify: new Dictionary<string, object?> { ["gzip"] = true });
+        AssertNoProblems(NewProcessor().Process(bundle));
+
+        // The same content as another runtime or tool would have packed it.
+        string gz = temp.File("out/all.min.js.gz");
+        using (var other = new GZipStream(File.Create(gz), CompressionLevel.NoCompression))
+        {
+            byte[] content = File.ReadAllBytes(temp.File("out/all.min.js"));
+            other.Write(content, 0, content.Length);
+        }
+
+        byte[] before = File.ReadAllBytes(gz);
+        BundleResult same = NewProcessor(force: true).Process(bundle);
+        CollectionAssert.AreEqual(before, File.ReadAllBytes(gz));
+        CollectionAssert.Contains(same.UnchangedFiles.ToArray(), gz);
+
+        File.WriteAllBytes(gz, new byte[] { 1, 2, 3 });
+        BundleResult repaired = NewProcessor(force: true).Process(bundle);
+        CollectionAssert.Contains(repaired.WrittenFiles.ToArray(), gz);
+    }
+
+    [TestMethod]
     public void Disabled_minification_only_concatenates_and_needs_no_engine()
     {
         using var temp = new TempDir();

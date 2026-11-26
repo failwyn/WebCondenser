@@ -36,6 +36,8 @@ Engine options:
       --allow-unlisted-engines   Download a version this release has no hash for without asking;
                                  its npm registry signature is still checked
       --arch <x64|arm64|all>     seed-engines: platform to download for (default: this machine's)
+      --tools <folder>           seed-engines: also write the engines as <engine>\<platform>\ with
+                                 an engines.json, the layout a build package carries
 
 Import options:
       --keep                     Leave the old files in place (default: rename them to .bak)

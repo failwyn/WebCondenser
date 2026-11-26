@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>WebCondenser.Build</RootNamespace>
+    <AssemblyName>WebCondenser.Build</AssemblyName>
+    <PackageId>WebCondenser.Build</PackageId>
+    <Description>Compiles Sass and bundles and minifies JavaScript and CSS when the project builds, from bundleconfig.json, compilerconfig.json or webcondenser.json. Carries esbuild and Dart Sass; no Node.js needed.</Description>
+    <PackageTags>bundle;minify;sass;scss;css;javascript;msbuild</PackageTags>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <EngineToolsDirectory>$(MSBuildProjectDirectory)\obj\tools</EngineToolsDirectory>
+    <EnginePlatform Condition="'$(EnginePlatform)' == ''">x64</EnginePlatform>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WebCondenser.Build.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Framework" Version="17.11.4" PrivateAssets="all" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\WebCondenser.Core\WebCondenser.Core.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="build\**" />
+    <None Include="build\WebCondenser.Build.targets" Pack="true" PackagePath="build\" />
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <!-- The task, the library it uses and the engines go into the package beside the targets file. -->
+  <Target Name="AddTaskAndEngines" BeforeTargets="_GetPackageFiles" DependsOnTargets="FetchEngines">
+    <ItemGroup>
+      <None Include="$(OutputPath)WebCondenser.Build.dll;$(OutputPath)WebCondenser.Core.dll" Pack="true" PackagePath="tasks\netstandard2.0\" />
+      <None Include="$(EngineToolsDirectory)\**" Pack="true" PackagePath="tools\" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Uses the command-line tool, so the engines are hash-checked the same way as anywhere else. -->
+  <Target Name="FetchEngines">
+    <MSBuild Projects="..\WebCondenser.Cli\WebCondenser.Cli.csproj" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework;RuntimeIdentifier">
+      <Output TaskParameter="TargetOutputs" PropertyName="CommandLineTool" />
+    </MSBuild>
+    <Exec Command="dotnet &quot;$(CommandLineTool)&quot; seed-engines --tools &quot;$(EngineToolsDirectory)&quot; --arch $(EnginePlatform) --quiet" />
+  </Target>
+
+</Project>
