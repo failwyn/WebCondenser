@@ -45,6 +45,7 @@ public sealed class CompileProcessor
         _minifier = new BundleProcessor(new BundleProcessorOptions
         {
             EsbuildPath = _options.EsbuildPath,
+            LightningCssPath = _options.LightningCssPath,
             DefaultTarget = _options.DefaultTarget,
             Force = _options.Force,
             TempDirectory = _options.TempDirectory,
@@ -241,7 +242,7 @@ public sealed class CompileProcessor
         {
             try
             {
-                origin = options.SourceMap ? SourceMap.Parse(DecodeDataUrl(compiled, link), Path.GetDirectoryName(output)!) : null;
+                origin = options.SourceMap ? SourceMap.Parse(SourceMapLink.DecodeDataUrl(compiled, link), Path.GetDirectoryName(output)!) : null;
             }
             catch (FormatException)
             {
@@ -284,41 +285,6 @@ public sealed class CompileProcessor
 
         string json = map.ToJson(Path.GetDirectoryName(output)!, Path.GetFileName(output), null);
         return css + "/*# sourceMappingURL=data:application/json;charset=utf-8;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + " */";
-    }
-
-    // The JSON of a source map embedded as a data URL, starting at its comment.
-    private static string DecodeDataUrl(string css, int link)
-    {
-        int comma = css.IndexOf(',', link);
-        int end = comma < 0 ? -1 : css.IndexOf("*/", comma, StringComparison.Ordinal);
-        if (end < 0)
-        {
-            throw new FormatException("The embedded source map is not complete.");
-        }
-
-        string payload = css.Substring(comma + 1, end - comma - 1).Trim();
-        if (css.IndexOf(";base64", link, comma - link, StringComparison.OrdinalIgnoreCase) >= 0)
-        {
-            return Encoding.UTF8.GetString(Convert.FromBase64String(payload));
-        }
-
-        var bytes = new MemoryStream(payload.Length);
-        for (int i = 0; i < payload.Length; i++)
-        {
-            char c = payload[i];
-            if (c == '%' && i + 2 < payload.Length && Uri.IsHexDigit(payload[i + 1]) && Uri.IsHexDigit(payload[i + 2]))
-            {
-                bytes.WriteByte((byte)((Uri.FromHex(payload[i + 1]) << 4) | Uri.FromHex(payload[i + 2])));
-                i += 2;
-            }
-            else
-            {
-                byte[] plain = Encoding.UTF8.GetBytes(c.ToString());
-                bytes.Write(plain, 0, plain.Length);
-            }
-        }
-
-        return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
     // The minified copy is an ordinary one-file bundle of the compiled stylesheet.

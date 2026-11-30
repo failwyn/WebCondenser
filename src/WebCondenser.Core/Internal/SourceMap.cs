@@ -65,6 +65,27 @@ internal sealed class SourceMap
         return map;
     }
 
+    // Makes one file the source of every mapped position.
+    public void PointAt(string source)
+    {
+        Sources.Clear();
+        _sourceIndex.Clear();
+        Contents = null;
+        AddSource(source);
+        foreach (List<Segment> line in Lines)
+        {
+            for (int i = 0; i < line.Count; i++)
+            {
+                Segment s = line[i];
+                if (s.Source > 0)
+                {
+                    s.Source = 0;
+                    line[i] = s;
+                }
+            }
+        }
+    }
+
     // Makes room for lines put into the generated file at a line index.
     public void InsertEmptyLines(int at, int count)
     {

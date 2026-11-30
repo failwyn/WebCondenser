@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace WebCondenser.Internal;
 
-internal sealed class EsbuildRunResult
+internal sealed class EngineRunResult
 {
     public List<Diagnostic> Diagnostics { get; } = new List<Diagnostic>();
 
@@ -44,7 +44,7 @@ internal sealed class EsbuildRunner
         return result.Output.Trim();
     }
 
-    public EsbuildRunResult Minify(
+    public EngineRunResult Minify(
         IReadOnlyList<string> inputs,
         string workingDirectory,
         string outputDirectory,
@@ -74,7 +74,7 @@ internal sealed class EsbuildRunner
     {
         var found = new List<Diagnostic>();
         string[] flags = { "--target=" + target, "--charset=utf8" };
-        EsbuildRunResult probe = Execute(inputs, workingDirectory, probeDirectory, flags, css: false, reportWarnings: false, cancellationToken);
+        EngineRunResult probe = Execute(inputs, workingDirectory, probeDirectory, flags, css: false, reportWarnings: false, cancellationToken);
         if (!probe.Success)
         {
             return found;
@@ -103,7 +103,7 @@ internal sealed class EsbuildRunner
         return found;
     }
 
-    private EsbuildRunResult Execute(
+    private EngineRunResult Execute(
         IReadOnlyList<string> inputs,
         string workingDirectory,
         string outputDirectory,
@@ -112,7 +112,7 @@ internal sealed class EsbuildRunner
         bool reportWarnings,
         CancellationToken cancellationToken)
     {
-        var result = new EsbuildRunResult { Success = true };
+        var result = new EngineRunResult { Success = true };
         string partExtension = css ? ".css" : ".js";
 
         var common = new StringBuilder();
@@ -167,7 +167,7 @@ internal sealed class EsbuildRunner
         return result;
     }
 
-    private void Run(StringBuilder entries, StringBuilder common, string workingDirectory, EsbuildRunResult result, CancellationToken cancellationToken)
+    private void Run(StringBuilder entries, StringBuilder common, string workingDirectory, EngineRunResult result, CancellationToken cancellationToken)
     {
         ProcessResult process;
         try

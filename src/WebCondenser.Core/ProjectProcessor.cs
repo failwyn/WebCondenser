@@ -109,6 +109,7 @@ public sealed class ProjectProcessor
         _bundler = new BundleProcessor(new BundleProcessorOptions
         {
             EsbuildPath = _options.EsbuildPath,
+            LightningCssPath = _options.LightningCssPath,
             DefaultTarget = _options.DefaultTarget,
             Force = _options.Force,
             ReportEngineWarnings = _options.ReportEngineWarnings,
@@ -126,12 +127,17 @@ public sealed class ProjectProcessor
             engines.Add(EngineKind.Sass);
         }
 
-        if (work.Entries.Any(e => e.IsSass && e.MinifiesOutput) || work.Bundles.Any(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown))
+        // Everything that is minified: the bundles, and the minified copy of each compiled stylesheet.
+        List<Bundle> minified = work.Bundles.Where(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown)
+            .Concat(work.Entries.Where(e => e.IsSass && e.MinifiesOutput).Select(e => new Bundle(e.ConfigFile, e.OutputFile, new[] { e.OutputFile }, e.Minify)))
+            .ToList();
+        List<Bundle> byLightning = minified.Where(b => CssMinifier.UsesLightningCss(b, work.Settings, null)).ToList();
+        if (minified.Count > byLightning.Count)
         {
             engines.Add(EngineKind.Esbuild);
         }
 
-        if (work.Entries.Any(e => e.IsSass && e.AutoPrefix != null))
+        if (byLightning.Count > 0 || work.Entries.Any(e => e.IsSass && e.AutoPrefix != null))
         {
             engines.Add(EngineKind.LightningCss);
         }

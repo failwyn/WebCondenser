@@ -31,6 +31,9 @@ public sealed class ProjectSettings
     // Default esbuild target for bundles that do not set minify.target.
     public string? Target { get; private set; }
 
+    // What minifies stylesheets that do not set minify.engine: "esbuild" or "lightningcss".
+    public string? CssMinifier { get; private set; }
+
     // True when the file lists the bundles itself.
     public bool DefinesBundles => BundleEntries != null;
 
@@ -137,6 +140,18 @@ public sealed class ProjectSettings
             else
             {
                 settings.Error("'target' must be a value such as \"es2017\".");
+            }
+        }
+
+        if (root.TryGetValue("cssMinifier", out object? minifier) && minifier != null)
+        {
+            if (minifier is string name && Internal.CssMinifier.IsKnown(name))
+            {
+                settings.CssMinifier = name;
+            }
+            else
+            {
+                settings.Error("'cssMinifier' must be \"esbuild\" or \"lightningcss\".");
             }
         }
 

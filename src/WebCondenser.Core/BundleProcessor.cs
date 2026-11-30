@@ -14,6 +14,9 @@ public sealed class BundleProcessorOptions
     // Full path to esbuild; only needed when minifying.
     public string? EsbuildPath { get; set; }
 
+    // Full path to Lightning CSS; only needed for stylesheets that choose it as their minifier.
+    public string? LightningCssPath { get; set; }
+
     // Target used when neither the bundle nor webcondenser.json sets one. Defaults to esnext.
     public string? DefaultTarget { get; set; }
 
@@ -224,13 +227,15 @@ public sealed class BundleProcessor
             return;
         }
 
-        string? esbuild = _options.EsbuildPath;
-        if (string.IsNullOrEmpty(esbuild) || !File.Exists(esbuild))
+        bool lightning = CssMinifier.UsesLightningCss(bundle, settings, result.DiagnosticList);
+        string? engine = lightning ? _options.LightningCssPath : _options.EsbuildPath;
+        if (string.IsNullOrEmpty(engine) || !File.Exists(engine))
         {
+            string name = lightning ? "Lightning CSS" : "esbuild";
             result.Add(new Diagnostic(
                 DiagnosticSeverity.Error,
                 DiagnosticCodes.EngineMissing,
-                string.IsNullOrEmpty(esbuild) ? "esbuild is not available, so nothing was minified." : $"esbuild was not found at '{esbuild}'.",
+                string.IsNullOrEmpty(engine) ? $"{name} is not available, so nothing was minified." : $"{name} was not found at '{engine}'.",
                 bundle.ConfigFile));
             return;
         }
@@ -241,16 +246,25 @@ public sealed class BundleProcessor
         Directory.CreateDirectory(temp);
         try
         {
-            var runner = new EsbuildRunner(esbuild!);
-            EsbuildRunResult run = runner.Minify(
-                inputs,
-                bundle.BaseDirectory,
-                temp,
-                esbuildSettings,
-                bundle.Kind == AssetKind.Css,
-                bundle.SourceMap,
-                _options.ReportEngineWarnings,
-                cancellationToken);
+            var runner = new EsbuildRunner(lightning ? string.Empty : engine!);
+            EngineRunResult run = lightning
+                ? new LightningCssRunner(engine!).Minify(
+                    inputs,
+                    temp,
+                    CssMinifier.ToBrowsers(esbuildSettings.Target),
+                    esbuildSettings.MinifyWhitespace,
+                    esbuildSettings.KeepLegalComments,
+                    bundle.SourceMap,
+                    cancellationToken)
+                : runner.Minify(
+                    inputs,
+                    bundle.BaseDirectory,
+                    temp,
+                    esbuildSettings,
+                    bundle.Kind == AssetKind.Css,
+                    bundle.SourceMap,
+                    _options.ReportEngineWarnings,
+                    cancellationToken);
 
             result.DiagnosticList.AddRange(run.Diagnostics);
             if (!run.Success)
