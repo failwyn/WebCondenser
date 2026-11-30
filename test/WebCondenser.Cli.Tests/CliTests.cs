@@ -298,6 +298,19 @@ public class CliTests
     }
 
     [TestMethod]
+    public void Lightning_css_is_listed_only_for_a_project_that_asks_for_prefixes()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome plain = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+        temp.Write("compilerconfig.json.defaults", @"{ ""compilers"": { ""sass"": { ""autoPrefix"": ""last 2 versions"" } } }");
+        Outcome prefixing = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+
+        Assert.DoesNotContain("lightningcss", plain.Out);
+        Assert.IsTrue(Regex.IsMatch(prefixing.Out, @"lightningcss\s+" + Regex.Escape(EngineResolver.DefaultVersion(EngineKind.LightningCss)) + @"\s+not present"), prefixing.Out);
+    }
+
+    [TestMethod]
     public void Init_starts_a_config_file_once_and_not_beside_the_old_files()
     {
         using var temp = new TempDir();

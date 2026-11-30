@@ -31,7 +31,7 @@ internal sealed class EngineProvider
 
     private async Task<bool> AskAsync(EngineDownloadRequest request, CancellationToken cancellationToken)
     {
-        string name = request.Kind == EngineKind.Sass ? "Dart Sass" : "esbuild";
+        string name = request.Kind == EngineKind.Sass ? "Dart Sass" : request.Kind == EngineKind.LightningCss ? "Lightning CSS" : "esbuild";
         string key = name + " " + request.Version;
         lock (_declined)
         {

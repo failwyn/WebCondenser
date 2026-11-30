@@ -54,12 +54,16 @@ internal static class TestEngine
 {
     private static readonly Lazy<string> Esbuild = new Lazy<string>(() => Locate(EngineKind.Esbuild, "WEBCONDENSER_ESBUILD"));
     private static readonly Lazy<string> Sass = new Lazy<string>(() => Locate(EngineKind.Sass, "WEBCONDENSER_SASS"));
+    private static readonly Lazy<string> LightningCss = new Lazy<string>(() => Locate(EngineKind.LightningCss, "WEBCONDENSER_LIGHTNINGCSS"));
 
     // WEBCONDENSER_ESBUILD if set, otherwise the cached engine (downloaded once).
     public static string EsbuildPath => Esbuild.Value;
 
     // WEBCONDENSER_SASS (a dart.exe) if set, otherwise the cached engine (downloaded once).
     public static string SassPath => Sass.Value;
+
+    // WEBCONDENSER_LIGHTNINGCSS if set, otherwise the cached engine (downloaded once).
+    public static string LightningCssPath => LightningCss.Value;
 
     private static string Locate(EngineKind kind, string variable)
     {

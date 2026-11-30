@@ -17,6 +17,9 @@ public sealed class CompileProcessorOptions
     // Full path to esbuild; only needed for entries that are also minified.
     public string? EsbuildPath { get; set; }
 
+    // Full path to Lightning CSS; only needed for entries that set autoPrefix.
+    public string? LightningCssPath { get; set; }
+
     // Target for the minified copy when nothing more specific sets one.
     public string? DefaultTarget { get; set; }
 
@@ -141,6 +144,19 @@ public sealed class CompileProcessor
             return false;
         }
 
+        string? lightning = options.AutoPrefix == null ? null : _options.LightningCssPath;
+        if (options.AutoPrefix != null && (string.IsNullOrEmpty(lightning) || !File.Exists(lightning)))
+        {
+            result.Add(new Diagnostic(
+                DiagnosticSeverity.Error,
+                DiagnosticCodes.EngineMissing,
+                string.IsNullOrEmpty(lightning)
+                    ? $"{entry.OutputFile}: Lightning CSS, which adds the vendor prefixes 'autoPrefix' asks for, is not available, so nothing was compiled."
+                    : $"Lightning CSS was not found at '{lightning}'.",
+                entry.ConfigFile));
+            return false;
+        }
+
         string output = entry.OutputPath;
         string outputDirectory = Path.GetDirectoryName(output)!;
 
@@ -158,6 +174,7 @@ public sealed class CompileProcessor
             temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".css");
         }
 
+        string prefixed = temp + ".prefixed";
         try
         {
             var runner = new SassRunner(dart!);
@@ -166,12 +183,26 @@ public sealed class CompileProcessor
                 return false;
             }
 
-            string css = ReadText(temp);
-            int map = options.SourceMap ? css.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal) : -1;
-            int end = map < 0 ? -1 : css.IndexOf("*/", map, StringComparison.Ordinal);
-            if (end >= 0)
+            string css;
+            if (lightning == null)
             {
-                css = css.Substring(0, map) + TemporaryMapFile.Replace(css.Substring(map, end + 2 - map), "$1$2", 1);
+                css = ReadText(temp);
+                int map = options.SourceMap ? css.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal) : -1;
+                int end = map < 0 ? -1 : css.IndexOf("*/", map, StringComparison.Ordinal);
+                if (end >= 0)
+                {
+                    css = css.Substring(0, map) + TemporaryMapFile.Replace(css.Substring(map, end + 2 - map), "$1$2", 1);
+                }
+            }
+            else
+            {
+                string? prefixedCss = Prefix(lightning, temp, prefixed, output, options, result, cancellationToken);
+                if (prefixedCss == null)
+                {
+                    return false;
+                }
+
+                css = prefixedCss;
             }
 
             if (options.RelativeUrls && output.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
@@ -184,17 +215,110 @@ public sealed class CompileProcessor
         }
         finally
         {
-            try
+            foreach (string file in new[] { temp, prefixed, prefixed + ".map" })
             {
-                File.Delete(temp);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
             }
         }
+    }
+
+    // Adds the vendor prefixes to what Sass wrote, then puts back the comments and the way to the Sass files, which Lightning CSS drops.
+    private static string? Prefix(string lightning, string temp, string prefixed, string output, SassOptions options, CompileResult result, CancellationToken cancellationToken)
+    {
+        string compiled = ReadText(temp);
+        SourceMap? origin = null;
+        int link = compiled.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal);
+        if (link >= 0)
+        {
+            try
+            {
+                origin = options.SourceMap ? SourceMap.Parse(DecodeDataUrl(compiled, link), Path.GetDirectoryName(output)!) : null;
+            }
+            catch (FormatException)
+            {
+                result.Add(Warning(result.Entry, DiagnosticCodes.EngineWarning, "the source map Sass wrote could not be read, so the prefixed stylesheet has none."));
+            }
+
+            // Lightning CSS gets the stylesheet without its map; the two maps are joined here instead.
+            compiled = compiled.Substring(0, link);
+            File.WriteAllText(temp, compiled, new UTF8Encoding(false));
+        }
+
+        string folder = Path.GetDirectoryName(temp)!;
+        var runner = new LightningCssRunner(lightning);
+        if (!runner.Prefix(Path.GetFileName(temp), Path.GetFileName(prefixed), options.AutoPrefix!, folder, output, result.DiagnosticList, cancellationToken))
+        {
+            return null;
+        }
+
+        string css = ReadText(prefixed);
+        int own = css.LastIndexOf("/*# sourceMappingURL=", StringComparison.Ordinal);
+        if (own >= 0)
+        {
+            css = css.Substring(0, own).TrimEnd('\r', '\n') + "\n";
+        }
+
+        // Its map says where each rule came from, which is also where each comment belongs.
+        string mapFile = prefixed + ".map";
+        SourceMap step = File.Exists(mapFile) ? SourceMap.Parse(ReadText(mapFile), folder) : new SourceMap();
+        css = CssComments.Restore(css, CssComments.Find(compiled), step);
+        if (origin == null)
+        {
+            return css;
+        }
+
+        SourceMap map = step.Through(origin);
+        if (!options.EmbedSources)
+        {
+            map.Contents = null;
+        }
+
+        string json = map.ToJson(Path.GetDirectoryName(output)!, Path.GetFileName(output), null);
+        return css + "/*# sourceMappingURL=data:application/json;charset=utf-8;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + " */";
+    }
+
+    // The JSON of a source map embedded as a data URL, starting at its comment.
+    private static string DecodeDataUrl(string css, int link)
+    {
+        int comma = css.IndexOf(',', link);
+        int end = comma < 0 ? -1 : css.IndexOf("*/", comma, StringComparison.Ordinal);
+        if (end < 0)
+        {
+            throw new FormatException("The embedded source map is not complete.");
+        }
+
+        string payload = css.Substring(comma + 1, end - comma - 1).Trim();
+        if (css.IndexOf(";base64", link, comma - link, StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return Encoding.UTF8.GetString(Convert.FromBase64String(payload));
+        }
+
+        var bytes = new MemoryStream(payload.Length);
+        for (int i = 0; i < payload.Length; i++)
+        {
+            char c = payload[i];
+            if (c == '%' && i + 2 < payload.Length && Uri.IsHexDigit(payload[i + 1]) && Uri.IsHexDigit(payload[i + 2]))
+            {
+                bytes.WriteByte((byte)((Uri.FromHex(payload[i + 1]) << 4) | Uri.FromHex(payload[i + 2])));
+                i += 2;
+            }
+            else
+            {
+                byte[] plain = Encoding.UTF8.GetBytes(c.ToString());
+                bytes.Write(plain, 0, plain.Length);
+            }
+        }
+
+        return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
     // The minified copy is an ordinary one-file bundle of the compiled stylesheet.

@@ -34,7 +34,8 @@ internal sealed class CommandLine
 
     private static readonly string[] Values =
     {
-        "target", "esbuild-version", "sass-version", "esbuild-path", "sass-path", "engine-cache", "mirror", "arch", "tools",
+        "target", "esbuild-version", "sass-version", "lightningcss-version", "esbuild-path", "sass-path", "lightningcss-path",
+        "engine-cache", "mirror", "arch", "tools",
     };
 
     private static readonly Dictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.Ordinal)

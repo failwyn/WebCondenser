@@ -104,14 +104,7 @@ public sealed class BuildTask : CondenserTask
             }
 
             Message(MessageImportance.Low, $"WebCondenser: {kind} {engine.Version} ({engine.Source}) {engine.Path}");
-            if (kind == EngineKind.Sass)
-            {
-                options.SassPath = engine.Path;
-            }
-            else
-            {
-                options.EsbuildPath = engine.Path;
-            }
+            options.SetEnginePath(kind, engine.Path);
         }
 
         return true;

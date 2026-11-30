@@ -189,14 +189,16 @@ public class CompileConfigTests
     public void Options_that_cannot_be_honoured_produce_warnings()
     {
         string config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
-        var entry = new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?> { ["autoPrefix"] = "last 2 versions", ["style"] = "nested" });
+        var entry = new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?> { ["autoPrefix"] = " last 2 versions ", ["style"] = "nested" });
         var diagnostics = new List<Diagnostic>();
 
         string[] arguments = Arguments(entry, diagnostics);
 
-        Assert.HasCount(2, diagnostics);
+        Assert.HasCount(1, diagnostics);
         Assert.IsTrue(diagnostics.All(d => d.Severity == DiagnosticSeverity.Warning && d.Code == DiagnosticCodes.OptionNotSupported));
         CollectionAssert.Contains(arguments, "--style=expanded");
+        Assert.AreEqual("last 2 versions", entry.AutoPrefix, "the browser list is passed on, not warned about");
+        Assert.IsNull(new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?> { ["autoPrefix"] = " " }).AutoPrefix);
     }
 
     [TestMethod]

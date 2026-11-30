@@ -46,6 +46,10 @@ internal sealed class EngineManifest
             "sha512-/c4N2A93Ckms6DuRFVftKYISuI1tyC8gmlVJ8WaWFzgCBN/Swq2rARJIBUNeuxlmxjmYXfd3+2f/u887K63wbA=="),
         new EngineRelease(EngineKind.Sass, "1.104.1", "win-arm64", "sass-embedded-win32-arm64",
             "sha512-fS6DL7lcnTPclqGLF4xRt8egZlFY9cU23d57ufbWqaUbCFu9JTu0+8qB4jMxfx1la6byi3GoSTfbnNOLfWv8sw=="),
+        new EngineRelease(EngineKind.LightningCss, "1.33.0", "win-x64", "lightningcss-cli-win32-x64-msvc",
+            "sha512-sgtNPw2gxnY8OzCCMTKCkHSIiBYb/wfXLpLMmDIJFzcX2OETY+VOnQd7OBHx+hVSlrMU7iWL6oJ5rc+nQwteVA=="),
+        new EngineRelease(EngineKind.LightningCss, "1.33.0", "win-arm64", "lightningcss-cli-win32-arm64-msvc",
+            "sha512-iwQ+8rHQy3ewC4c43Ik3UZ8TCC/rjShP3r/8TOPw4fT8wQmW7dS3BNNHPK+LWz9qNrObATJ4MZEEZVRneckOBw=="),
     });
 
     // Exact versions only; the value ends up in paths and URLs.
@@ -60,33 +64,40 @@ internal sealed class EngineManifest
 
     public static bool IsValidVersion(string version) => VersionPattern.IsMatch(version);
 
-    public static string DefaultVersion(EngineKind kind) => kind == EngineKind.Sass ? "1.108.2" : "0.28.2";
+    public static string DefaultVersion(EngineKind kind) =>
+        kind == EngineKind.Sass ? "1.108.2" : kind == EngineKind.LightningCss ? "1.33.0" : "0.28.2";
 
-    public static string DirectoryName(EngineKind kind) => kind == EngineKind.Sass ? "sass" : "esbuild";
+    public static string DirectoryName(EngineKind kind) =>
+        kind == EngineKind.Sass ? "sass" : kind == EngineKind.LightningCss ? "lightningcss" : "esbuild";
 
     // The program to start, below the folder for one runtime identifier.
-    public static string ExecutablePath(EngineKind kind) => kind == EngineKind.Sass ? Path.Combine("src", "dart.exe") : "esbuild.exe";
+    public static string ExecutablePath(EngineKind kind) =>
+        kind == EngineKind.Sass ? Path.Combine("src", "dart.exe") : kind == EngineKind.LightningCss ? "lightningcss.exe" : "esbuild.exe";
 
     // Files, written with forward slashes, without which the engine cannot run.
     public static string[] RequiredFiles(EngineKind kind) =>
-        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot" } : new[] { "esbuild.exe" };
+        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot" } : new[] { ExecutablePath(kind) };
 
-    // Folder inside the npm tarball that holds the engine.
     // What a package carries: the files that run, and the licence where the download has one.
     public static string[] PackagedFiles(EngineKind kind) =>
-        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot", "src/LICENSE" } : new[] { "esbuild.exe" };
+        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot", "src/LICENSE" }
+        : kind == EngineKind.LightningCss ? new[] { "lightningcss.exe", "LICENSE" }
+        : new[] { "esbuild.exe" };
 
+    // Folder inside the npm tarball that holds the engine.
     public static string ArchiveRoot(EngineKind kind) => kind == EngineKind.Sass ? "package/dart-sass/" : "package/";
 
     public static string PackageName(EngineKind kind, string rid)
     {
-        string prefix = kind == EngineKind.Sass ? "sass-embedded-win32-" : "@esbuild/win32-";
-        switch (rid)
+        if (rid != "win-x64" && rid != "win-arm64")
         {
-            case "win-x64": return prefix + "x64";
-            case "win-arm64": return prefix + "arm64";
-            default: throw new EngineResolutionException($"No {DirectoryName(kind)} package is known for '{rid}'.");
+            throw new EngineResolutionException($"No {DirectoryName(kind)} package is known for '{rid}'.");
         }
+
+        string arch = rid.Substring(4);
+        return kind == EngineKind.Sass ? "sass-embedded-win32-" + arch
+            : kind == EngineKind.LightningCss ? "lightningcss-cli-win32-" + arch + "-msvc"
+            : "@esbuild/win32-" + arch;
     }
 
     public static bool IsComplete(EngineKind kind, string folder) =>

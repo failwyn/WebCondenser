@@ -13,8 +13,7 @@ public sealed class ProjectSettings
 {
     public const string FileName = "webcondenser.json";
 
-    // "sass" is reserved for the stylesheet compiler.
-    private static readonly string[] KnownEngines = { "esbuild", "sass" };
+    private static readonly string[] KnownEngines = { "esbuild", "sass", "lightningcss" };
 
     private readonly Dictionary<string, string> _engines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private readonly List<Diagnostic> _diagnostics = new List<Diagnostic>();

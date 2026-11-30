@@ -13,6 +13,9 @@ public enum EngineKind
 
     // Dart Sass.
     Sass,
+
+    // Lightning CSS; only fetched for projects that ask for vendor prefixes.
+    LightningCss,
 }
 
 public enum EngineSource
@@ -81,6 +84,7 @@ public sealed class EngineResolverOptions
     public const string AllowUnlistedVariable = "WEBCONDENSER_ALLOW_UNLISTED_ENGINES";
     public const string EsbuildPathVariable = "WEBCONDENSER_ESBUILD";
     public const string SassPathVariable = "WEBCONDENSER_SASS";
+    public const string LightningCssPathVariable = "WEBCONDENSER_LIGHTNINGCSS";
 
     // Defaults to %LOCALAPPDATA%\WebCondenser\tools.
     public string? CacheDirectory { get; set; }
@@ -143,6 +147,11 @@ public sealed class EngineResolverOptions
         if (Value(SassPathVariable) is string sass)
         {
             options.ExplicitPaths[EngineKind.Sass] = sass;
+        }
+
+        if (Value(LightningCssPathVariable) is string lightning)
+        {
+            options.ExplicitPaths[EngineKind.LightningCss] = lightning;
         }
 
         if (IsOn(AllowUnlistedVariable))

@@ -18,7 +18,7 @@ internal sealed class App
     public const int Failed = 1;
     public const int BadArguments = 2;
 
-    private static readonly EngineKind[] AllEngines = { EngineKind.Esbuild, EngineKind.Sass };
+    private static readonly EngineKind[] AllEngines = { EngineKind.Esbuild, EngineKind.Sass, EngineKind.LightningCss };
 
     private readonly TextWriter _out;
     private readonly TextWriter _error;
@@ -92,8 +92,8 @@ internal sealed class App
     private async Task<int> BuildAsync(CommandLine command, CancellationToken cancellationToken)
     {
         command.Allow(
-            "force", "target", "engine-warnings", "quiet", "verbose", "esbuild-version", "sass-version",
-            "esbuild-path", "sass-path", "engine-cache", "mirror", "offline", "allow-unlisted-engines");
+            "force", "target", "engine-warnings", "quiet", "verbose", "esbuild-version", "sass-version", "lightningcss-version",
+            "esbuild-path", "sass-path", "lightningcss-path", "engine-cache", "mirror", "offline", "allow-unlisted-engines");
 
         string path = TargetPath(command);
         string directory = ProjectDirectory(path);
@@ -139,14 +139,7 @@ internal sealed class App
                 _out.WriteLine($"{Name(kind)} {engine.Version ?? "(version not recorded)"} from {Describe(engine.Source)}: {engine.Path}");
             }
 
-            if (kind == EngineKind.Sass)
-            {
-                options.SassPath = engine.Path;
-            }
-            else
-            {
-                options.EsbuildPath = engine.Path;
-            }
+            options.SetEnginePath(kind, engine.Path);
         }
 
         int written = 0;
@@ -253,7 +246,7 @@ internal sealed class App
 
     private async Task<int> ShowEnginesAsync(CommandLine command, CancellationToken cancellationToken)
     {
-        command.Allow("esbuild-version", "sass-version", "esbuild-path", "sass-path", "engine-cache");
+        command.Allow("esbuild-version", "sass-version", "lightningcss-version", "esbuild-path", "sass-path", "lightningcss-path", "engine-cache");
         string path = TargetPath(command);
         string directory = ProjectDirectory(path);
 
@@ -270,18 +263,20 @@ internal sealed class App
         var resolver = new EngineResolver(options);
         IReadOnlyCollection<EngineKind> required = ProjectProcessor.RequiredEngines(path);
 
-        foreach (EngineKind kind in AllEngines)
+        // Lightning CSS is listed only for a project that uses it, or when asked about.
+        bool prefixes = required.Contains(EngineKind.LightningCss) || command.Has("lightningcss-version") || command.Has("lightningcss-path");
+        foreach (EngineKind kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
         {
             string note = required.Contains(kind) ? string.Empty : "  (not used by this project)";
             try
             {
                 EngineLocation engine = await resolver.ResolveAsync(kind, directory, command.Get(VersionOption(kind)), cancellationToken).ConfigureAwait(false);
-                _out.WriteLine($"{Name(kind),-8} {engine.Version ?? "-",-10} {Describe(engine.Source),-12} {engine.Path}{note}");
+                _out.WriteLine($"{Name(kind),-12} {engine.Version ?? "-",-10} {Describe(engine.Source),-12} {engine.Path}{note}");
             }
             catch (EngineResolutionException)
             {
                 string version = command.Get(VersionOption(kind)) ?? settings.GetEngineVersion(kind) ?? EngineResolver.DefaultVersion(kind);
-                _out.WriteLine($"{Name(kind),-8} {version,-10} {"not present",-12} downloaded when first needed{note}");
+                _out.WriteLine($"{Name(kind),-12} {version,-10} {"not present",-12} downloaded when first needed{note}");
             }
         }
 
@@ -291,7 +286,7 @@ internal sealed class App
 
     private async Task<int> SeedEnginesAsync(CommandLine command, CancellationToken cancellationToken)
     {
-        command.Allow("esbuild-version", "sass-version", "engine-cache", "mirror", "arch", "tools", "allow-unlisted-engines", "quiet");
+        command.Allow("esbuild-version", "sass-version", "lightningcss-version", "engine-cache", "mirror", "arch", "tools", "allow-unlisted-engines", "quiet");
         string directory = ProjectDirectory(TargetPath(command));
         bool quiet = command.Has("quiet");
 
@@ -307,7 +302,9 @@ internal sealed class App
         var resolver = new EngineResolver(EngineOptions(command, quiet));
         bool failed = false;
 
-        foreach (EngineKind kind in AllEngines)
+        // Lightning CSS is only fetched for a project that uses it, or when its version is given.
+        bool prefixes = command.Has("lightningcss-version") || ProjectProcessor.RequiredEngines(directory).Contains(EngineKind.LightningCss);
+        foreach (EngineKind kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
         {
             string version = command.Get(VersionOption(kind)) ?? settings.GetEngineVersion(kind) ?? EngineResolver.DefaultVersion(kind);
             foreach (string platform in platforms)
@@ -319,7 +316,7 @@ internal sealed class App
                         : await resolver.ExportAsync(kind, tools, version, platform, cancellationToken).ConfigureAwait(false);
                     if (!quiet)
                     {
-                        _out.WriteLine($"{Name(kind),-8} {version,-10} {platform,-10} {(engine.Source == EngineSource.Download ? "downloaded" : "already present")}");
+                        _out.WriteLine($"{Name(kind),-12} {version,-10} {platform,-10} {(engine.Source == EngineSource.Download ? "downloaded" : "already present")}");
                     }
                 }
                 catch (EngineResolutionException ex)
@@ -348,7 +345,7 @@ internal sealed class App
 
     private static readonly string[] ConfigFiles = { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, ProjectSettings.FileName };
 
-    private static string Name(EngineKind kind) => kind == EngineKind.Sass ? "sass" : "esbuild";
+    private static string Name(EngineKind kind) => kind == EngineKind.Sass ? "sass" : kind == EngineKind.LightningCss ? "lightningcss" : "esbuild";
 
     private static string VersionOption(EngineKind kind) => Name(kind) + "-version";
 
@@ -432,6 +429,11 @@ internal sealed class App
         if (command.Get("sass-path") is string sass)
         {
             options.ExplicitPaths[EngineKind.Sass] = Path.GetFullPath(sass, CurrentDirectory);
+        }
+
+        if (command.Get("lightningcss-path") is string lightning)
+        {
+            options.ExplicitPaths[EngineKind.LightningCss] = Path.GetFullPath(lightning, CurrentDirectory);
         }
 
         if (command.Has("allow-unlisted-engines"))

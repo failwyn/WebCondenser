@@ -113,14 +113,7 @@ internal sealed class ProjectBuilder
                 return false;
             }
 
-            if (kind == EngineKind.Sass)
-            {
-                options.SassPath = engine.Path;
-            }
-            else
-            {
-                options.EsbuildPath = engine.Path;
-            }
+            options.SetEnginePath(kind, engine.Path);
         }
 
         ProjectResult result = new ProjectProcessor(options).Process(path, cancellationToken);

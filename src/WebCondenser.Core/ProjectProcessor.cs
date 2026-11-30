@@ -16,6 +16,20 @@ public sealed class ProjectProcessorOptions
     // Full path to esbuild; needed when anything is minified.
     public string? EsbuildPath { get; set; }
 
+    // Full path to Lightning CSS; needed when a compile entry sets autoPrefix.
+    public string? LightningCssPath { get; set; }
+
+    // Sets the path of one engine.
+    public void SetEnginePath(EngineKind kind, string path)
+    {
+        switch (kind)
+        {
+            case EngineKind.Sass: SassPath = path; break;
+            case EngineKind.LightningCss: LightningCssPath = path; break;
+            default: EsbuildPath = path; break;
+        }
+    }
+
     // Target used when neither a bundle nor webcondenser.json sets one. Defaults to esnext.
     public string? DefaultTarget { get; set; }
 
@@ -87,6 +101,7 @@ public sealed class ProjectProcessor
         {
             SassPath = _options.SassPath,
             EsbuildPath = _options.EsbuildPath,
+            LightningCssPath = _options.LightningCssPath,
             DefaultTarget = _options.DefaultTarget,
             Force = _options.Force,
             TempDirectory = _options.TempDirectory,
@@ -114,6 +129,11 @@ public sealed class ProjectProcessor
         if (work.Entries.Any(e => e.IsSass && e.MinifiesOutput) || work.Bundles.Any(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown))
         {
             engines.Add(EngineKind.Esbuild);
+        }
+
+        if (work.Entries.Any(e => e.IsSass && e.AutoPrefix != null))
+        {
+            engines.Add(EngineKind.LightningCss);
         }
 
         return engines;

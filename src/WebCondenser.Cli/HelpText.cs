@@ -30,8 +30,10 @@ Build options:
 Engine options:
       --esbuild-version <v>      Use this esbuild version instead of the project's
       --sass-version <v>         Use this Dart Sass version instead of the project's
+      --lightningcss-version <v> Use this Lightning CSS version instead of the project's
       --esbuild-path <file>      Use this esbuild.exe
       --sass-path <file>         Use this dart.exe (sass.snapshot must sit beside it)
+      --lightningcss-path <file> Use this lightningcss.exe
       --engine-cache <folder>    Engine cache (default: %LOCALAPPDATA%\WebCondenser\tools)
       --mirror <url>             npm-compatible registry tried before registry.npmjs.org
       --offline                  Never download an engine
@@ -55,9 +57,11 @@ Other options:
 
 Environment variables:
   {EngineResolverOptions.CacheVariable}, {EngineResolverOptions.MirrorVariable}, {EngineResolverOptions.OfflineVariable}=1,
-  {EngineResolverOptions.AllowUnlistedVariable}=1, {EngineResolverOptions.EsbuildPathVariable}, {EngineResolverOptions.SassPathVariable}
+  {EngineResolverOptions.AllowUnlistedVariable}=1, {EngineResolverOptions.EsbuildPathVariable}, {EngineResolverOptions.SassPathVariable},
+  {EngineResolverOptions.LightningCssPathVariable}
 
 Engines: esbuild {EngineResolver.DefaultVersion(EngineKind.Esbuild)}, Dart Sass {EngineResolver.DefaultVersion(EngineKind.Sass)} unless the project pins others.
+Lightning CSS {EngineResolver.DefaultVersion(EngineKind.LightningCss)} is fetched only for a project that sets autoPrefix on a stylesheet.
 Exit codes: 0 success, 1 errors, 2 invalid arguments.
 ";
 }

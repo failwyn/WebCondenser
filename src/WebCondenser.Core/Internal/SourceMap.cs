@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace WebCondenser.Internal;
@@ -30,6 +31,9 @@ internal sealed class SourceMap
 
     public List<List<Segment>> Lines { get; } = new List<List<Segment>>();
 
+    // The text of each source, in step with Sources; null when the map carried none.
+    public List<string?>? Contents { get; set; }
+
     // "sources" are resolved against mapDirectory.
     public static SourceMap Parse(string json, string mapDirectory)
     {
@@ -52,8 +56,59 @@ internal sealed class SourceMap
             map.Names.Add(name as string ?? string.Empty);
         }
 
+        if (root.Get("sourcesContent").AsArray() is List<object?> contents)
+        {
+            map.Contents = map.Sources.Select((_, i) => i < contents.Count ? contents[i] as string : null).ToList();
+        }
+
         map.Decode(root.GetString("mappings") ?? string.Empty);
         return map;
+    }
+
+    // Makes room for lines put into the generated file at a line index.
+    public void InsertEmptyLines(int at, int count)
+    {
+        while (Lines.Count < at)
+        {
+            Lines.Add(new List<Segment>());
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            Lines.Insert(at, new List<Segment>());
+        }
+    }
+
+    // Carries each position on through the map of the file this one was made from.
+    public SourceMap Through(SourceMap upstream)
+    {
+        var result = new SourceMap();
+        foreach (string source in upstream.Sources)
+        {
+            result.AddSource(source);
+        }
+
+        result.Contents = upstream.Contents == null ? null : new List<string?>(upstream.Contents);
+        foreach (List<Segment> line in Lines)
+        {
+            var segments = new List<Segment>(line.Count);
+            foreach (Segment s in line)
+            {
+                var mapped = new Segment { GenCol = s.GenCol, Source = -1, Name = -1 };
+                if (s.Source >= 0 && upstream.TryLookup(s.SrcLine, s.SrcCol, out Segment origin))
+                {
+                    mapped.Source = origin.Source;
+                    mapped.SrcLine = origin.SrcLine;
+                    mapped.SrcCol = origin.SrcCol;
+                }
+
+                segments.Add(mapped);
+            }
+
+            result.Lines.Add(segments);
+        }
+
+        return result;
     }
 
     private static string ResolveSource(string mapDirectory, string sourceRoot, string raw)
@@ -337,6 +392,27 @@ internal sealed class SourceMap
             }
 
             Json.AppendString(sb, ToSourceUrl(mapDirectory, Sources[i]));
+        }
+
+        if (Contents != null)
+        {
+            sb.Append("],\"sourcesContent\":[");
+            for (int i = 0; i < Sources.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+
+                if (i < Contents.Count && Contents[i] != null)
+                {
+                    Json.AppendString(sb, Contents[i]!);
+                }
+                else
+                {
+                    sb.Append("null");
+                }
+            }
         }
 
         sb.Append("],\"names\":[");

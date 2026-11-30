@@ -21,6 +21,9 @@ internal sealed class SassOptions
 
     public bool RelativeUrls { get; private set; } = true;
 
+    // The browsers to add vendor prefixes for, as a browserslist query; null for none.
+    public string? AutoPrefix { get; private set; }
+
     public List<string> LoadPaths { get; } = new List<string>();
 
     public static SassOptions FromEntry(CompileEntry entry, ICollection<Diagnostic>? diagnostics)
@@ -51,11 +54,7 @@ internal sealed class SassOptions
             .Select(p => p.Trim())
             .Where(p => p.Length > 0));
 
-        if (!string.IsNullOrWhiteSpace(entry.GetOption("autoPrefix")))
-        {
-            Warn(entry, diagnostics, "the 'autoPrefix' option is not supported; no vendor prefixes were added.");
-        }
-
+        options.AutoPrefix = entry.AutoPrefix;
         return options;
     }
 
