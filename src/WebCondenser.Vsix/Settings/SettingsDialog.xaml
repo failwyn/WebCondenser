@@ -1,0 +1,104 @@
+<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:styles="clr-namespace:Microsoft.VisualStudio.Shell;assembly=Microsoft.VisualStudio.Shell.15.0">
+  <Grid Width="620" Margin="12">
+    <Grid.Resources>
+      <Style TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+      </Style>
+      <Style x:Key="Heading" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+      </Style>
+      <Style x:Key="Note" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.GrayTextKey}}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+      </Style>
+      <Style TargetType="TextBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.TextBoxStyleKey}}">
+        <Setter Property="Margin" Value="0,0,0,2" />
+      </Style>
+      <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ComboBoxStyleKey}}">
+        <Setter Property="Margin" Value="0,0,0,2" />
+      </Style>
+      <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.CheckBoxStyleKey}}" />
+      <Style TargetType="Button" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ButtonStyleKey}}" />
+    </Grid.Resources>
+
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="150" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource Heading}" Text="Engine downloads" />
+
+    <TextBlock Grid.Row="1" Grid.Column="0" Text="Package source" />
+    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Mirror}" />
+    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Note}"
+               Text="Address of an npm registry to try before registry.npmjs.org. Empty uses npmjs.org only." />
+
+    <TextBlock Grid.Row="3" Grid.Column="0" Text="Engine cache folder" />
+    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding CacheFolder}" />
+    <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Note}"
+               Text="Where downloaded engines are kept. Empty uses %LOCALAPPDATA%\WebCondenser\tools." />
+
+    <CheckBox Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" IsChecked="{Binding Offline}"
+              Content="Work offline: never download an engine" />
+
+    <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Style="{StaticResource Note}" Margin="0,0,0,16" Text="{Binding UserNote}" />
+
+    <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Style="{StaticResource Heading}" Text="Project" />
+
+    <TextBlock Grid.Row="8" Grid.Column="0" Text="Project" />
+    <ComboBox Grid.Row="8" Grid.Column="1" Margin="0,0,0,8" IsEnabled="{Binding HasProject}"
+              ItemsSource="{Binding Projects}" SelectedIndex="{Binding SelectedProject}" />
+
+    <TextBlock Grid.Row="9" Grid.Column="0" Text="esbuild version" />
+    <ComboBox Grid.Row="9" Grid.Column="1" IsEditable="True" IsEnabled="{Binding HasProject}"
+              ItemsSource="{Binding EsbuildVersions}" Text="{Binding EsbuildVersion}" />
+    <TextBlock Grid.Row="10" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding EsbuildHint}" />
+
+    <TextBlock Grid.Row="11" Grid.Column="0" Text="Dart Sass version" />
+    <ComboBox Grid.Row="11" Grid.Column="1" IsEditable="True" IsEnabled="{Binding HasProject}"
+              ItemsSource="{Binding SassVersions}" Text="{Binding SassVersion}" />
+    <TextBlock Grid.Row="12" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding SassHint}" />
+
+    <TextBlock Grid.Row="13" Grid.Column="0" Text="Default target" />
+    <TextBox Grid.Row="13" Grid.Column="1" IsEnabled="{Binding HasProject}" Text="{Binding Target}" />
+    <TextBlock Grid.Row="14" Grid.Column="1" Style="{StaticResource Note}"
+               Text="Empty uses esnext, which keeps the code as written. To support older browsers, set a JavaScript version or a list of minimum browser versions, for example es2020 or chrome100,firefox100." />
+
+    <TextBlock Grid.Row="15" Grid.ColumnSpan="2" Style="{StaticResource Note}" Margin="0,0,0,16" Text="{Binding ProjectNote}" />
+
+    <StackPanel Grid.Row="16" Grid.ColumnSpan="2" Orientation="Horizontal">
+      <Button MinWidth="90" Margin="0,0,8,0" Content="Save" Command="{Binding SaveCommand}" />
+      <Button MinWidth="130" Margin="0,0,8,0" Content="Refresh versions" Command="{Binding RefreshCommand}" />
+      <Button MinWidth="170" Content="Create webcondenser.json" Command="{Binding CreateCommand}" IsEnabled="{Binding CanCreate}" />
+    </StackPanel>
+
+    <TextBlock Grid.Row="17" Grid.ColumnSpan="2" Margin="0,8,0,0" Text="{Binding Status}" />
+  </Grid>
+</DataTemplate>

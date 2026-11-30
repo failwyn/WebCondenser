@@ -41,19 +41,9 @@ internal sealed class SolutionWatcher : IDisposable
 
         try
         {
-            IQueryResults<IProjectSnapshot> projects = await _extensibility.Workspaces()
-                .QueryProjectsAsync(p => p.With(x => x.Path), cancellationToken)
-                .ConfigureAwait(false);
-
-            var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (IProjectSnapshot project in projects)
-            {
-                string? directory = string.IsNullOrEmpty(project.Path) ? null : Path.GetDirectoryName(project.Path);
-                if (directory != null && Directory.Exists(directory) && ProjectWatcher.HasConfig(directory))
-                {
-                    wanted.Add(directory);
-                }
-            }
+            var wanted = new HashSet<string>(
+                (await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false)).Where(ProjectWatcher.HasConfig),
+                StringComparer.OrdinalIgnoreCase);
 
             lock (_watchers)
             {
@@ -87,6 +77,19 @@ internal sealed class SolutionWatcher : IDisposable
         return Watched();
     }
 
+    // The folder of every project in the solution, with or without a config file.
+    public async Task<IReadOnlyList<string>> GetProjectDirectoriesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
     public void Dispose()
     {
         _timer?.Dispose();
@@ -99,6 +102,21 @@ internal sealed class SolutionWatcher : IDisposable
 
             _watchers.Clear();
         }
+    }
+
+    private async Task<List<string>> QueryDirectoriesAsync(CancellationToken cancellationToken)
+    {
+        IQueryResults<IProjectSnapshot> projects = await _extensibility.Workspaces()
+            .QueryProjectsAsync(p => p.With(x => x.Path), cancellationToken)
+            .ConfigureAwait(false);
+
+        return projects
+            .Select(p => string.IsNullOrEmpty(p.Path) ? null : Path.GetDirectoryName(p.Path))
+            .Where(d => d != null && Directory.Exists(d))
+            .Select(d => d!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private IReadOnlyList<string> Watched()

@@ -17,4 +17,9 @@
     <ProjectReference Include="..\WebCondenser.Core\WebCondenser.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Page Remove="Settings\SettingsDialog.xaml" />
+    <EmbeddedResource Include="Settings\SettingsDialog.xaml" LogicalName="WebCondenser.Vsix.Settings.SettingsDialog.xaml" />
+  </ItemGroup>
+
 </Project>

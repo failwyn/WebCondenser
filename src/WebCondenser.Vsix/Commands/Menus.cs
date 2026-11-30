@@ -30,7 +30,11 @@ internal static class Menus
             MenuChild.Command<RebuildCommand>(),
             MenuChild.Command<CleanCommand>(),
             MenuChild.Separator,
+            MenuChild.Command<AddCompileCommand>(),
+            MenuChild.Command<AddBundleCommand>(),
             MenuChild.Command<ImportCommand>(),
+            MenuChild.Separator,
+            MenuChild.Command<SettingsCommand>(),
         },
     };
 }

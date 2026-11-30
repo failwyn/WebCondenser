@@ -31,6 +31,7 @@ internal sealed class WebCondenserExtension : Extension
         serviceCollection.AddSingleton<EngineProvider>();
         serviceCollection.AddSingleton<ProjectBuilder>();
         serviceCollection.AddSingleton<SolutionWatcher>();
+        serviceCollection.AddSingleton<Settings.EngineVersions>();
     }
 
     protected override async Task OnInitializedAsync(VisualStudioExtensibility extensibility, CancellationToken cancellationToken)

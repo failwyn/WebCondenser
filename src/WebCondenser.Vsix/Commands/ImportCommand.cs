@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -7,7 +8,7 @@ using Microsoft.VisualStudio.Extensibility.Commands;
 
 namespace WebCondenser.Vsix.Commands;
 
-// Moves bundleconfig.json and compilerconfig.json into webcondenser.json. Only ever run by hand.
+// Moves the selected bundleconfig.json or compilerconfig.json into webcondenser.json. Only ever run by hand.
 [VisualStudioContribution]
 internal sealed class ImportCommand : ProjectCommand
 {
@@ -21,7 +22,7 @@ internal sealed class ImportCommand : ProjectCommand
 
     public override CommandConfiguration CommandConfiguration => new("Import into webcondenser.json")
     {
-        TooltipText = "Move bundleconfig.json and compilerconfig.json into webcondenser.json; the old files are renamed to .bak",
+        TooltipText = "Move this file into webcondenser.json and rename it to .bak; compilerconfig.json takes its .defaults file along",
         EnabledWhen = ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, @"^(bundleconfig|compilerconfig)\.json(\.defaults)?$"),
     };
 
@@ -29,7 +30,11 @@ internal sealed class ImportCommand : ProjectCommand
     {
         string directory = ProjectBuilder.DirectoryOf(target);
         string name = Path.GetFileName(directory);
-        ImportResult result = await Task.Run(() => ProjectImport.Import(directory), cancellationToken);
+
+        // Each old file is imported on its own; the other one stays in use until it is imported too.
+        bool bundles = Path.GetFileName(target).Equals(BundleConfig.DefaultFileName, StringComparison.OrdinalIgnoreCase);
+        var options = Directory.Exists(target) ? new ImportOptions() : new ImportOptions { Bundles = bundles, Compile = !bundles };
+        ImportResult result = await Task.Run(() => ProjectImport.Import(directory, options), cancellationToken);
 
         foreach (Diagnostic diagnostic in result.Diagnostics)
         {
