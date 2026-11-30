@@ -73,6 +73,8 @@ Put a `webcondenser.json` in the project folder. `webcondenser init` writes a st
 
 This writes `site.css`, a minified `site.min.css` beside it, and `site.min.js`. `minify` and `sourceMap` are optional and shown with their defaults: set `"enabled": false` to compile or join without minifying, and `"sourceMap": true` to write a source map. Stylesheets are compiled before the bundles are made, so a bundle can take a compiled stylesheet as input. `inputFiles` accepts files, folders, glob patterns and `!` exclusions.
 
+Every setting, including the minify options, the Sass options and Lightning CSS, is described in [CONFIGURATION.md](CONFIGURATION.md).
+
 ### 3. Build
 
 - **Extension:** save a source file and its outputs are rebuilt. The other commands are under **Extensions > WebCondenser** and on the **WebCondenser** menu when you right-click a file or project in Solution Explorer.
