@@ -8,11 +8,17 @@
       WebCondenserOffline         true never downloads an engine
       WebCondenserEngineWarnings  true also reports esbuild warnings
       WebCondenserAllowUnlistedEngines  true downloads a pinned engine version this package has no hash for
+      WebCondenserPublishConfig   true publishes webcondenser.json with the site
   -->
   <PropertyGroup>
     <WebCondenserPackageDirectory>$(MSBuildThisFileDirectory)..\</WebCondenserPackageDirectory>
     <WebCondenserTaskAssembly Condition="'$(WebCondenserTaskAssembly)' == ''">$(WebCondenserPackageDirectory)tasks\netstandard2.0\WebCondenser.Build.dll</WebCondenserTaskAssembly>
   </PropertyGroup>
+
+  <!-- webcondenser.json is for the build, not for the published site. -->
+  <ItemGroup Condition="'$(WebCondenserPublishConfig)' != 'true'">
+    <Content Update="webcondenser.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 
   <UsingTask TaskName="WebCondenser.Build.BuildTask" AssemblyFile="$(WebCondenserTaskAssembly)" />
   <UsingTask TaskName="WebCondenser.Build.CleanTask" AssemblyFile="$(WebCondenserTaskAssembly)" />

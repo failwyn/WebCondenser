@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Compile Include="..\WebCondenser.Core.Tests\TestSupport.cs" Link="TestSupport.cs" />
+    <None Include="..\..\src\WebCondenser.Build\build\WebCondenser.Build.targets" Link="WebCondenser.Build.targets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
