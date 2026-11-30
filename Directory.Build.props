@@ -7,5 +7,10 @@
     <Version>0.1.0</Version>
     <Authors>failwyn</Authors>
     <Product>WebCondenser</Product>
+    <Copyright>Copyright (c) 2026 Jason Moore</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/failwyn/WebCondenser</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/failwyn/WebCondenser</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 </Project>

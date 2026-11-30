@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\..\LICENSE.txt" Link="LICENSE.txt" IncludeInVSIX="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Page Remove="Settings\SettingsDialog.xaml" />
     <EmbeddedResource Include="Settings\SettingsDialog.xaml" LogicalName="WebCondenser.Vsix.Settings.SettingsDialog.xaml" />
   </ItemGroup>
