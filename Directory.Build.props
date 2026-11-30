@@ -4,7 +4,6 @@
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable</WarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <Version>0.1.0</Version>
     <Authors>failwyn</Authors>
     <Product>WebCondenser</Product>
     <Copyright>Copyright (c) 2026 Jason Moore</Copyright>
@@ -12,5 +11,12 @@
     <PackageProjectUrl>https://github.com/failwyn/WebCondenser</PackageProjectUrl>
     <RepositoryUrl>https://github.com/failwyn/WebCondenser</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <!-- The version comes from the latest git tag; Directory.Build.targets sets it. -->
+  <PropertyGroup>
+    <Version>0.0.0-dev</Version>
+    <UseGitVersioning Condition="'$(UseGitVersioning)' == '' and ($(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)test\')))">true</UseGitVersioning>
+    <EnforceCleanRelease Condition="'$(EnforceCleanRelease)' == ''">true</EnforceCleanRelease>
   </PropertyGroup>
 </Project>

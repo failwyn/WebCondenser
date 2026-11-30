@@ -1,0 +1,79 @@
+<Project>
+
+  <!-- Tag 0.1.0-alpha.1 gives package version 0.1.0-alpha.1 and assembly version 0.1.0.<commit count>. -->
+  <Target Name="SetVersionFromGit"
+          BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;GenerateNuspec;_CalculateInputsOutputsForPack;GetPackageVersion"
+          Condition="'$(UseGitVersioning)' == 'true'">
+    <Exec Command="git describe --tags --long --match &quot;[0-9]*.[0-9]*.[0-9]*&quot; --match &quot;v[0-9]*.[0-9]*.[0-9]*&quot;"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitDescribe" />
+    </Exec>
+    <Exec Command="git rev-list --count HEAD"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitCommitCount" />
+    </Exec>
+
+    <!-- git describe prints <tag>-<commits since the tag>-g<hash>. -->
+    <PropertyGroup>
+      <_GitDescribePattern>^v?(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+?)?-(\d+)-g[0-9a-f]+$</_GitDescribePattern>
+      <_GitTagged>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_GitDescribe)', '$(_GitDescribePattern)'))</_GitTagged>
+      <_GitHasCommitCount>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_GitCommitCount)', '^\d+$'))</_GitHasCommitCount>
+      <_GitCommitCount Condition="'$(_GitHasCommitCount)' != 'True'">0</_GitCommitCount>
+      <_VersionBase>0.0.0</_VersionBase>
+      <_VersionLabel></_VersionLabel>
+      <_CommitsSinceTag>0</_CommitsSinceTag>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_GitTagged)' == 'True'">
+      <_VersionBase>$([System.Text.RegularExpressions.Regex]::Match('$(_GitDescribe)', '$(_GitDescribePattern)').Groups[1].Value)</_VersionBase>
+      <_VersionLabel>$([System.Text.RegularExpressions.Regex]::Match('$(_GitDescribe)', '$(_GitDescribePattern)').Groups[2].Value)</_VersionLabel>
+      <_CommitsSinceTag>$([System.Text.RegularExpressions.Regex]::Match('$(_GitDescribe)', '$(_GitDescribePattern)').Groups[3].Value)</_CommitsSinceTag>
+    </PropertyGroup>
+    <PropertyGroup>
+      <_NextPatch>$([MSBuild]::Add($(_VersionBase.Split('.')[2]), 1))</_NextPatch>
+      <_NextVersion>$(_VersionBase.Split('.')[0]).$(_VersionBase.Split('.')[1]).$(_NextPatch)</_NextVersion>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <!-- No tag, or no git at all. -->
+      <Version Condition="'$(_GitTagged)' != 'True' and '$(_GitHasCommitCount)' == 'True'">0.0.0-dev.$(_GitCommitCount)</Version>
+      <Version Condition="'$(_GitTagged)' != 'True' and '$(_GitHasCommitCount)' != 'True'">0.0.0-dev</Version>
+      <!-- On the tagged commit. -->
+      <Version Condition="'$(_GitTagged)' == 'True' and '$(_CommitsSinceTag)' == '0'">$(_VersionBase)$(_VersionLabel)</Version>
+      <!-- Past the tag: a version of its own, above the tag and below the next one. -->
+      <Version Condition="'$(_GitTagged)' == 'True' and '$(_CommitsSinceTag)' != '0' and '$(_VersionLabel)' != ''">$(_VersionBase)$(_VersionLabel).$(_CommitsSinceTag)</Version>
+      <Version Condition="'$(_GitTagged)' == 'True' and '$(_CommitsSinceTag)' != '0' and '$(_VersionLabel)' == ''">$(_NextVersion)-dev.$(_CommitsSinceTag)</Version>
+      <PackageVersion>$(Version)</PackageVersion>
+      <AssemblyVersion>$(_VersionBase).$(_GitCommitCount)</AssemblyVersion>
+      <FileVersion>$(AssemblyVersion)</FileVersion>
+    </PropertyGroup>
+  </Target>
+
+  <!-- A Release build needs a clean working tree; pass -p:EnforceCleanRelease=false to build one anyway. -->
+  <Target Name="CheckReleaseIsClean"
+          BeforeTargets="GetAssemblyVersion;GenerateNuspec"
+          Condition="'$(UseGitVersioning)' == 'true' and '$(Configuration)' == 'Release' and '$(EnforceCleanRelease)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="git status --porcelain"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitStatus" />
+      <Output TaskParameter="ExitCode" PropertyName="_GitStatusExitCode" />
+    </Exec>
+    <Error Condition="'$(_GitStatusExitCode)' == '0' and '$(_GitStatus)' != ''"
+           Text="A Release build needs a clean working tree. Commit or revert the changes, or pass -p:EnforceCleanRelease=false." />
+  </Target>
+
+</Project>
