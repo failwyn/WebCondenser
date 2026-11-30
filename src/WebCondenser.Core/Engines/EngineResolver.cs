@@ -57,16 +57,57 @@ public sealed class EngineResolver
         string[] rids = GetRuntimeIdentifiers();
         var versions = new List<string> { EngineManifest.DefaultVersion(kind) };
         versions.AddRange(_manifest.Versions(kind, rids));
+        versions.AddRange(GetCachedVersions(kind));
+        return EngineManifest.NewestFirst(versions);
+    }
 
+    // The versions that are in the cache for this machine, newest first.
+    public IReadOnlyList<string> GetCachedVersions(EngineKind kind)
+    {
+        string[] rids = GetRuntimeIdentifiers();
         string folder = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind));
-        if (Directory.Exists(folder))
+        if (!Directory.Exists(folder))
         {
-            versions.AddRange(Directory.GetDirectories(folder)
-                .Select(d => Path.GetFileName(d))
-                .Where(v => EngineManifest.IsValidVersion(v) && rids.Any(rid => EngineManifest.IsComplete(kind, Path.Combine(folder, v, rid)))));
+            return Array.Empty<string>();
         }
 
-        return EngineManifest.NewestFirst(versions);
+        return EngineManifest.NewestFirst(Directory.GetDirectories(folder)
+            .Select(d => Path.GetFileName(d))
+            .Where(v => EngineManifest.IsValidVersion(v) && rids.Any(rid => EngineManifest.IsComplete(kind, Path.Combine(folder, v, rid)))));
+    }
+
+    // Deletes one version of an engine from the cache, every platform of it. Returns the bytes freed; zero when it was not there.
+    public long RemoveFromCache(EngineKind kind, string version)
+    {
+        if (!EngineManifest.IsValidVersion(version))
+        {
+            throw new EngineResolutionException($"'{version}' is not a valid engine version.");
+        }
+
+        string folder = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind), version);
+        if (!Directory.Exists(folder))
+        {
+            return 0;
+        }
+
+        string[] files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+        long bytes = files.Sum(f => new FileInfo(f).Length);
+
+        // Renamed first: that fails while a file is in use, and leaves the version whole.
+        string aside = folder + ".removing";
+        if (Directory.Exists(aside))
+        {
+            Directory.Delete(aside, recursive: true);
+        }
+
+        Directory.Move(folder, aside);
+        foreach (string file in files)
+        {
+            Hashed.TryRemove(file, out _);
+        }
+
+        Directory.Delete(aside, recursive: true);
+        return bytes;
     }
 
     // Released versions from the mirror or npmjs.org, newest first, without pre-releases.
@@ -404,7 +445,8 @@ public sealed class EngineResolver
         return http;
     }
 
-    private static string FromCache(string folder) => $"Delete the folder '{folder}' and it is fetched again.";
+    private static string FromCache(string folder) =>
+        $"Delete the folder '{folder}', or remove this version in the extension's settings window, and it is fetched again.";
 
     // Fails when a file of the engine is not the one this release knows, or the one noted when it was downloaded.
     private void CheckFiles(EngineKind kind, string folder, string? version, string rid, string remedy)

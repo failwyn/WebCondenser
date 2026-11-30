@@ -182,6 +182,30 @@ public class SettingsTests
     }
 
     [TestMethod]
+    public void The_lightning_css_pin_and_the_css_minifier_are_saved_and_cleared_too()
+    {
+        using var temp = new TempDir();
+        string nl = Environment.NewLine;
+
+        ProjectFileEdit set = ProjectSettingsEditor.Save(temp.Path, new ProjectSettingsValues { EsbuildVersion = "0.28.2", LightningCssVersion = "1.33.0", CssMinifier = "lightningcss" });
+
+        Assert.IsTrue(set.Changed, string.Join(nl, set.Diagnostics.Select(d => d.ToString())));
+        Assert.AreEqual(
+            "{" + nl + "  \"engines\": { \"esbuild\": \"0.28.2\", \"lightningcss\": \"1.33.0\" }," + nl + "  \"cssMinifier\": \"lightningcss\"" + nl + "}" + nl,
+            temp.Read("webcondenser.json"));
+        ProjectSettingsValues read = ProjectSettingsEditor.Read(ProjectSettings.Load(temp.Path));
+        Assert.AreEqual("1.33.0", read.LightningCssVersion);
+        Assert.AreEqual("lightningcss", read.CssMinifier);
+
+        Assert.IsTrue(ProjectSettingsEditor.Save(temp.Path, new ProjectSettingsValues { EsbuildVersion = "0.28.2" }).Changed);
+        Assert.AreEqual("{" + nl + "  \"engines\": { \"esbuild\": \"0.28.2\" }" + nl + "}" + nl, temp.Read("webcondenser.json"));
+
+        ProjectFileEdit refused = ProjectSettingsEditor.Save(temp.Path, new ProjectSettingsValues { EsbuildVersion = "0.28.2", CssMinifier = "sass" });
+        Assert.IsFalse(refused.Success);
+        Assert.IsFalse(refused.Changed);
+    }
+
+    [TestMethod]
     public void Saving_nothing_creates_no_file_and_saving_the_same_changes_nothing()
     {
         using var temp = new TempDir();

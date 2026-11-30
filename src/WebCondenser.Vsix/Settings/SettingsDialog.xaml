@@ -26,6 +26,9 @@
       </Style>
       <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.CheckBoxStyleKey}}" />
       <Style TargetType="Button" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ButtonStyleKey}}" />
+      <DataTemplate x:Key="Version">
+        <TextBlock Text="{Binding Label}" />
+      </DataTemplate>
     </Grid.Resources>
 
     <Grid.ColumnDefinitions>
@@ -33,6 +36,10 @@
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -77,28 +84,63 @@
               ItemsSource="{Binding Projects}" SelectedIndex="{Binding SelectedProject}" />
 
     <TextBlock Grid.Row="9" Grid.Column="0" Text="esbuild version" />
-    <ComboBox Grid.Row="9" Grid.Column="1" IsEditable="True" IsEnabled="{Binding HasProject}"
-              ItemsSource="{Binding EsbuildVersions}" Text="{Binding EsbuildVersion}" />
-    <TextBlock Grid.Row="10" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding EsbuildHint}" />
+    <Grid Grid.Row="9" Grid.Column="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <ComboBox ItemsSource="{Binding Esbuild.Versions}" SelectedIndex="{Binding Esbuild.Selected}"
+                ItemTemplate="{StaticResource Version}" TextSearch.TextPath="Label" />
+      <Button Grid.Column="1" MinWidth="80" Margin="8,0,0,2" Content="Remove" Command="{Binding Esbuild.RemoveCommand}" IsEnabled="{Binding Esbuild.CanRemove}"
+              ToolTip="Delete this version from your engine cache; it is downloaded again when a project needs it" />
+    </Grid>
+    <TextBlock Grid.Row="10" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding Esbuild.Hint}" />
 
     <TextBlock Grid.Row="11" Grid.Column="0" Text="Dart Sass version" />
-    <ComboBox Grid.Row="11" Grid.Column="1" IsEditable="True" IsEnabled="{Binding HasProject}"
-              ItemsSource="{Binding SassVersions}" Text="{Binding SassVersion}" />
-    <TextBlock Grid.Row="12" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding SassHint}" />
+    <Grid Grid.Row="11" Grid.Column="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <ComboBox ItemsSource="{Binding Sass.Versions}" SelectedIndex="{Binding Sass.Selected}"
+                ItemTemplate="{StaticResource Version}" TextSearch.TextPath="Label" />
+      <Button Grid.Column="1" MinWidth="80" Margin="8,0,0,2" Content="Remove" Command="{Binding Sass.RemoveCommand}" IsEnabled="{Binding Sass.CanRemove}"
+              ToolTip="Delete this version from your engine cache; it is downloaded again when a project needs it" />
+    </Grid>
+    <TextBlock Grid.Row="12" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding Sass.Hint}" />
 
-    <TextBlock Grid.Row="13" Grid.Column="0" Text="Default target" />
-    <TextBox Grid.Row="13" Grid.Column="1" IsEnabled="{Binding HasProject}" Text="{Binding Target}" />
-    <TextBlock Grid.Row="14" Grid.Column="1" Style="{StaticResource Note}"
+    <TextBlock Grid.Row="13" Grid.Column="0" Text="Lightning CSS version" />
+    <Grid Grid.Row="13" Grid.Column="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <ComboBox ItemsSource="{Binding LightningCss.Versions}" SelectedIndex="{Binding LightningCss.Selected}"
+                ItemTemplate="{StaticResource Version}" TextSearch.TextPath="Label" />
+      <Button Grid.Column="1" MinWidth="80" Margin="8,0,0,2" Content="Remove" Command="{Binding LightningCss.RemoveCommand}" IsEnabled="{Binding LightningCss.CanRemove}"
+              ToolTip="Delete this version from your engine cache; it is downloaded again when a project needs it" />
+    </Grid>
+    <TextBlock Grid.Row="14" Grid.Column="1" Style="{StaticResource Note}" Text="{Binding LightningCss.Hint}" />
+
+    <TextBlock Grid.Row="15" Grid.Column="0" Text="CSS minifier" />
+    <ComboBox Grid.Row="15" Grid.Column="1" IsEnabled="{Binding HasProject}"
+              ItemsSource="{Binding Minifiers}" SelectedIndex="{Binding CssMinifier}" />
+    <TextBlock Grid.Row="16" Grid.Column="1" Style="{StaticResource Note}"
+               Text="For stylesheets that do not name one. A bundle chooses its own with &quot;engine&quot; in its minify settings." />
+
+    <TextBlock Grid.Row="17" Grid.Column="0" Text="Default target" />
+    <TextBox Grid.Row="17" Grid.Column="1" IsEnabled="{Binding HasProject}" Text="{Binding Target}" />
+    <TextBlock Grid.Row="18" Grid.Column="1" Style="{StaticResource Note}"
                Text="Empty uses esnext, which keeps the code as written. To support older browsers, set a JavaScript version or a list of minimum browser versions, for example es2020 or chrome100,firefox100." />
 
-    <TextBlock Grid.Row="15" Grid.ColumnSpan="2" Style="{StaticResource Note}" Margin="0,0,0,16" Text="{Binding ProjectNote}" />
+    <TextBlock Grid.Row="19" Grid.ColumnSpan="2" Style="{StaticResource Note}" Margin="0,0,0,16" Text="{Binding ProjectNote}" />
 
-    <StackPanel Grid.Row="16" Grid.ColumnSpan="2" Orientation="Horizontal">
+    <StackPanel Grid.Row="20" Grid.ColumnSpan="2" Orientation="Horizontal">
       <Button MinWidth="90" Margin="0,0,8,0" Content="Save" Command="{Binding SaveCommand}" />
       <Button MinWidth="130" Margin="0,0,8,0" Content="Refresh versions" Command="{Binding RefreshCommand}" />
       <Button MinWidth="170" Content="Create webcondenser.json" Command="{Binding CreateCommand}" IsEnabled="{Binding CanCreate}" />
     </StackPanel>
 
-    <TextBlock Grid.Row="17" Grid.ColumnSpan="2" Margin="0,8,0,0" Text="{Binding Status}" />
+    <TextBlock Grid.Row="21" Grid.ColumnSpan="2" Margin="0,8,0,0" Text="{Binding Status}" />
   </Grid>
 </DataTemplate>

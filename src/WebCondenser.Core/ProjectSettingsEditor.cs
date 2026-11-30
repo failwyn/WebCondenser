@@ -15,7 +15,12 @@ public sealed class ProjectSettingsValues
 
     public string? SassVersion { get; set; }
 
+    public string? LightningCssVersion { get; set; }
+
     public string? Target { get; set; }
+
+    // "esbuild" or "lightningcss"; null leaves the choice to the default, esbuild.
+    public string? CssMinifier { get; set; }
 }
 
 public sealed class ProjectFileEdit
@@ -37,7 +42,7 @@ public sealed class ProjectFileEdit
     public bool Success => !Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 }
 
-// Writes engine pins and the default target into webcondenser.json, leaving the rest of the file as written.
+// Writes the engine pins, default target and CSS minifier into webcondenser.json, leaving the rest of the file as written.
 public static class ProjectSettingsEditor
 {
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
@@ -46,7 +51,9 @@ public static class ProjectSettingsEditor
     {
         EsbuildVersion = settings.GetEngineVersion(EngineKind.Esbuild),
         SassVersion = settings.GetEngineVersion(EngineKind.Sass),
+        LightningCssVersion = settings.GetEngineVersion(EngineKind.LightningCss),
         Target = settings.Target,
+        CssMinifier = settings.CssMinifier,
     };
 
     public static ProjectFileEdit Save(string projectDirectory, ProjectSettingsValues values)
@@ -55,9 +62,11 @@ public static class ProjectSettingsEditor
         var diagnostics = new List<Diagnostic>();
         string? esbuild = Clean(values.EsbuildVersion);
         string? sass = Clean(values.SassVersion);
+        string? lightning = Clean(values.LightningCssVersion);
         string? target = Clean(values.Target);
+        string? minifier = Clean(values.CssMinifier);
 
-        foreach (string? version in new[] { esbuild, sass })
+        foreach (string? version in new[] { esbuild, sass, lightning })
         {
             if (version != null && !EngineManifest.IsValidVersion(version))
             {
@@ -70,6 +79,11 @@ public static class ProjectSettingsEditor
             diagnostics.Add(Error(file, $"'{target}' is not a target; use for example es2020 or chrome100,firefox100."));
         }
 
+        if (minifier != null && !CssMinifier.IsKnown(minifier))
+        {
+            diagnostics.Add(Error(file, $"'{minifier}' is not a minifier; use esbuild or lightningcss."));
+        }
+
         if (diagnostics.Count > 0)
         {
             return new ProjectFileEdit(file, false, diagnostics);
@@ -78,7 +92,7 @@ public static class ProjectSettingsEditor
         try
         {
             string? original = File.Exists(file) ? ReadText(file) : null;
-            if (original == null && esbuild == null && sass == null && target == null)
+            if (original == null && esbuild == null && sass == null && lightning == null && target == null && minifier == null)
             {
                 return new ProjectFileEdit(file, false, diagnostics);
             }
@@ -96,8 +110,10 @@ public static class ProjectSettingsEditor
             string text = original ?? "{" + newline + "}" + newline;
 
             text = JsonText.SetMember(text, JsonText.SkipTrivia(text, 0), "target", target == null ? null : Json.Quote(target), newline, addFirst: true);
+            text = JsonText.SetMember(text, JsonText.SkipTrivia(text, 0), "cssMinifier", minifier == null ? null : Json.Quote(minifier), newline, addFirst: true);
             text = SetEngine(text, "esbuild", esbuild, newline);
             text = SetEngine(text, "sass", sass, newline);
+            text = SetEngine(text, "lightningcss", lightning, newline);
             if (text == original)
             {
                 return new ProjectFileEdit(file, false, diagnostics);
@@ -105,7 +121,9 @@ public static class ProjectSettingsEditor
 
             // Check that the result reads back as asked before writing it.
             ProjectSettings check = ProjectSettings.Parse(text, file);
-            if (check.HasErrors || check.GetEngineVersion(EngineKind.Esbuild) != esbuild || check.GetEngineVersion(EngineKind.Sass) != sass || check.Target != target)
+            bool asAsked = check.GetEngineVersion(EngineKind.Esbuild) == esbuild && check.GetEngineVersion(EngineKind.Sass) == sass
+                && check.GetEngineVersion(EngineKind.LightningCss) == lightning && check.Target == target && check.CssMinifier == minifier;
+            if (check.HasErrors || !asAsked)
             {
                 diagnostics.AddRange(check.Diagnostics);
                 diagnostics.Add(Error(file, $"{ProjectSettings.FileName} could not be updated; change it by hand."));

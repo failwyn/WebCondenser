@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -21,9 +22,9 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     private string _cacheFolder;
     private bool _offline;
     private int _selectedProject;
-    private string _esbuildVersion = string.Empty;
-    private string _sassVersion = string.Empty;
     private string _target = string.Empty;
+    private int _cssMinifier;
+    private string? _minifierAsWritten;
     private string _projectNote = string.Empty;
     private string _status = string.Empty;
     private bool _canCreate;
@@ -45,9 +46,14 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             Projects.Add(Path.GetFileName(directory));
         }
 
+        const string OrPackage = ", or the version in the project's WebCondenser.Build package.";
+        Esbuild = new EngineChoice(EngineKind.Esbuild, "esbuild", $"Default uses {EngineResolver.DefaultVersion(EngineKind.Esbuild)}{OrPackage}", RemoveAsync);
+        Sass = new EngineChoice(EngineKind.Sass, "Dart Sass", $"Default uses {EngineResolver.DefaultVersion(EngineKind.Sass)}{OrPackage}", RemoveAsync);
+        LightningCss = new EngineChoice(EngineKind.LightningCss, "Lightning CSS", "Only fetched by a project that sets autoPrefix or minifies stylesheets with it.", RemoveAsync);
+        Minifiers.Add("esbuild (the default)");
+        Minifiers.Add("Lightning CSS");
+
         _selectedProject = IndexOfProject(selectedPath);
-        EsbuildHint = $"Empty uses {EngineResolver.DefaultVersion(EngineKind.Esbuild)}, or the version in the project's WebCondenser.Build package.";
-        SassHint = $"Empty uses {EngineResolver.DefaultVersion(EngineKind.Sass)}, or the version in the project's WebCondenser.Build package.";
         SaveCommand = new AsyncCommand((_, _, cancellationToken) => SaveAsync(cancellationToken));
         RefreshCommand = new AsyncCommand((_, _, cancellationToken) => LoadVersionsAsync(refresh: true, TimeSpan.FromSeconds(30), cancellationToken));
         CreateCommand = new AsyncCommand((_, _, _) => CreateAsync());
@@ -98,23 +104,23 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     public bool HasProject => _directories.Count > 0;
 
     [DataMember]
-    public ObservableList<string> EsbuildVersions { get; } = new ObservableList<string>();
+    public EngineChoice Esbuild { get; }
 
     [DataMember]
-    public ObservableList<string> SassVersions { get; } = new ObservableList<string>();
+    public EngineChoice Sass { get; }
 
     [DataMember]
-    public string EsbuildVersion
+    public EngineChoice LightningCss { get; }
+
+    [DataMember]
+    public ObservableList<string> Minifiers { get; } = new ObservableList<string>();
+
+    // Position in Minifiers: esbuild first, Lightning CSS second.
+    [DataMember]
+    public int CssMinifier
     {
-        get => _esbuildVersion;
-        set => SetProperty(ref _esbuildVersion, value ?? string.Empty);
-    }
-
-    [DataMember]
-    public string SassVersion
-    {
-        get => _sassVersion;
-        set => SetProperty(ref _sassVersion, value ?? string.Empty);
+        get => _cssMinifier;
+        set => SetProperty(ref _cssMinifier, Math.Max(0, value));
     }
 
     [DataMember]
@@ -123,12 +129,6 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         get => _target;
         set => SetProperty(ref _target, value ?? string.Empty);
     }
-
-    [DataMember]
-    public string EsbuildHint { get; }
-
-    [DataMember]
-    public string SassHint { get; }
 
     [DataMember]
     public string ProjectNote
@@ -163,18 +163,21 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private string? ProjectDirectory => _selectedProject >= 0 && _selectedProject < _directories.Count ? _directories[_selectedProject] : null;
 
+    private IEnumerable<EngineChoice> Engines => new[] { Esbuild, Sass, LightningCss };
+
     // Fills the version lists; a slow or missing package source leaves the versions on this machine.
     public async Task LoadVersionsAsync(bool refresh, TimeSpan timeout, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
-        (IReadOnlyList<string> Versions, string? Problem)[] found = await Task.WhenAll(
-            _versions.GetAsync(EngineKind.Esbuild, refresh, limit.Token),
-            _versions.GetAsync(EngineKind.Sass, refresh, limit.Token));
+        EngineChoice[] engines = Engines.ToArray();
+        EngineVersionList[] found = await Task.WhenAll(engines.Select(e => _versions.GetAsync(e.Kind, refresh, limit.Token)));
+        for (int i = 0; i < engines.Length; i++)
+        {
+            engines[i].Show(found[i].Versions, found[i].Cached, engines[i].Chosen);
+        }
 
-        Merge(EsbuildVersions, found[0].Versions);
-        Merge(SassVersions, found[1].Versions);
-        Status = found[0].Problem ?? found[1].Problem ?? (refresh ? "The version lists were refreshed." : string.Empty);
+        Status = found.Select(f => f.Problem).FirstOrDefault(p => p != null) ?? (refresh ? "The version lists were refreshed." : string.Empty);
     }
 
     private static string DescribeUserSettings(UserSettings user)
@@ -189,19 +192,6 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             .Where(name => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name)))
             .ToArray();
         return set.Length == 0 ? note : note + $" Set as environment variables, which win over these: {string.Join(", ", set)}.";
-    }
-
-    // Adds what is missing and keeps the list newest first; nothing is taken out.
-    private static void Merge(ObservableList<string> list, IEnumerable<string> versions)
-    {
-        IReadOnlyList<string> merged = EngineResolver.NewestFirst(list.Concat(versions.Where(v => !string.IsNullOrWhiteSpace(v))));
-        for (int i = 0; i < merged.Count; i++)
-        {
-            if (i >= list.Count || list[i] != merged[i])
-            {
-                list.Insert(i, merged[i]);
-            }
-        }
     }
 
     // The project holding the path, or else the first one; -1 when there are none.
@@ -224,18 +214,19 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         string? directory = ProjectDirectory;
         if (directory == null)
         {
-            ProjectNote = "Open a solution to choose the versions and target of a project.";
+            ProjectNote = "Open a solution to choose the versions and target of a project. Cached versions can still be removed.";
             return;
         }
 
         ProjectSettings settings = ProjectSettings.Load(directory);
         CanCreate = settings.File == null;
         ProjectSettingsValues values = ProjectSettingsEditor.Read(settings);
-        Merge(EsbuildVersions, new[] { values.EsbuildVersion ?? string.Empty });
-        Merge(SassVersions, new[] { values.SassVersion ?? string.Empty });
-        EsbuildVersion = values.EsbuildVersion ?? string.Empty;
-        SassVersion = values.SassVersion ?? string.Empty;
+        Select(Esbuild, values.EsbuildVersion);
+        Select(Sass, values.SassVersion);
+        Select(LightningCss, values.LightningCssVersion);
         Target = values.Target ?? string.Empty;
+        _minifierAsWritten = values.CssMinifier;
+        CssMinifier = string.Equals(values.CssMinifier, "lightningcss", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
         string file = Path.Combine(directory, ProjectSettings.FileName);
         ProjectNote = settings.HasErrors
@@ -243,6 +234,43 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             : settings.File == null
                 ? $"For the whole team and the build. This project has no {ProjectSettings.FileName} yet; it would be {file}."
                 : $"For the whole team and the build: kept in {file}.";
+    }
+
+    // Shows a project's pin, adding it to the list when it is a version the list does not have.
+    private void Select(EngineChoice engine, string? version) =>
+        engine.Show(Array.Empty<string>(), _versions.Cached(engine.Kind), version);
+
+    // What to write for the minifier: nothing for the default, unless the file already names it.
+    private string? ChosenMinifier()
+    {
+        bool written = _minifierAsWritten != null;
+        bool wasLightning = string.Equals(_minifierAsWritten, "lightningcss", StringComparison.OrdinalIgnoreCase);
+        if (CssMinifier == 1)
+        {
+            return wasLightning ? _minifierAsWritten : "lightningcss";
+        }
+
+        return written && !wasLightning ? _minifierAsWritten : null;
+    }
+
+    // Takes the selected version of one engine out of the user's cache.
+    private Task RemoveAsync(EngineChoice engine)
+    {
+        string version = engine.Chosen ?? engine.Default;
+        try
+        {
+            long freed = _versions.Remove(engine.Kind, version);
+            _log.Write($"{engine.Name} {version} removed from the engine cache");
+            Status = $"Removed {engine.Name} {version} from your engine cache ({(freed / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} MB freed). It is downloaded again when a project needs it."
+                + (_versions.WorksOffline ? " Work offline is on, so that will fail until it is turned off." : string.Empty);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is EngineResolutionException)
+        {
+            Status = $"{engine.Name} {version} could not be removed: {ex.Message} Close anything that is using it and try again.";
+        }
+
+        engine.Mark(_versions.Cached(engine.Kind));
+        return Task.CompletedTask;
     }
 
     private Task CreateAsync()
@@ -293,6 +321,12 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             return Task.CompletedTask;
         }
 
+        // The cache folder may have just changed.
+        foreach (EngineChoice engine in Engines)
+        {
+            engine.Mark(_versions.Cached(engine.Kind));
+        }
+
         string? directory = ProjectDirectory;
         if (directory == null)
         {
@@ -300,9 +334,17 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             return Task.CompletedTask;
         }
 
+        string? minifier = ChosenMinifier();
         ProjectFileEdit edit = ProjectSettingsEditor.Save(
             directory,
-            new ProjectSettingsValues { EsbuildVersion = EsbuildVersion, SassVersion = SassVersion, Target = Target });
+            new ProjectSettingsValues
+            {
+                EsbuildVersion = Esbuild.Chosen,
+                SassVersion = Sass.Chosen,
+                LightningCssVersion = LightningCss.Chosen,
+                Target = Target,
+                CssMinifier = minifier,
+            });
         Diagnostic? error = edit.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
         if (error != null)
         {
@@ -310,6 +352,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             return Task.CompletedTask;
         }
 
+        _minifierAsWritten = minifier;
         if (edit.Changed)
         {
             _log.Write($"[{Path.GetFileName(directory)}] settings saved to {ProjectSettings.FileName}");
