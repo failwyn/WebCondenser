@@ -35,6 +35,36 @@ public class CombinedConfigTests
   }
 ]";
 
+    private const string LegacyDefaults = @"{
+  ""compilers"": {
+    ""less"": {
+      ""autoPrefix"": """",
+      ""sourceMap"": false
+    },
+    ""sass"": {
+      ""autoPrefix"": """",
+      // kept as written
+      ""style"": ""compressed"",
+      ""sourceMap"": false
+    },
+    ""nodesass"": {
+      ""outputStyle"": ""nested""
+    },
+    ""babel"": {
+      ""sourceMap"": false
+    }
+  },
+  ""minifiers"": {
+    ""css"": {
+      ""enabled"": true,
+      ""gzip"": true
+    },
+    ""javascript"": {
+      ""enabled"": true
+    }
+  }
+}";
+
     private static string[] Outputs(BundleConfigResult result) => result.Bundles.Select(b => b.OutputFileName).ToArray();
 
     [TestMethod]
@@ -234,6 +264,135 @@ public class CombinedConfigTests
         StringAssert.Contains(temp.Read("webcondenser.json"), "\"inputFile\": \"Styles/site.scss\"");
         Assert.IsTrue(temp.Exists("compilerconfig.json.bak"));
         Assert.IsTrue(temp.Exists("compilerconfig.json.defaults.bak"));
+        Assert.IsEmpty(import.Diagnostics.ToList(), "defaults that are all used are copied as they are");
+        StringAssert.Contains(temp.Read("webcondenser.json"), "\"compilers\": { \"sass\": { \"sourceMap\": false } },");
+    }
+
+    [TestMethod]
+    public void Import_leaves_out_the_defaults_that_nothing_reads()
+    {
+        using var temp = new TempDir();
+        temp.Write("compilerconfig.json", LegacyCompile.Replace(@"""minify"": { ""enabled"": false },", string.Empty));
+        temp.Write("compilerconfig.json.defaults", LegacyDefaults);
+        CompileEntry before = CompileConfig.LoadProject(temp.Path).Entries.Single();
+
+        ImportResult import = ProjectImport.Import(temp.Path);
+
+        Assert.IsTrue(import.Success);
+        Diagnostic note = import.Diagnostics.Single();
+        Assert.AreEqual(DiagnosticSeverity.Info, note.Severity);
+        Assert.AreEqual(DiagnosticCodes.ImportLeftOut, note.Code);
+        Assert.AreEqual(import.TargetFile, note.File);
+        StringAssert.Contains(note.Message, "compilerconfig.json.defaults");
+        StringAssert.Contains(note.Message, "compilers.less, compilers.nodesass, compilers.babel, minifiers.javascript.");
+        Assert.AreEqual(LegacyDefaults, temp.Read("compilerconfig.json.defaults.bak"), "the backup is the untouched original");
+
+        string text = temp.Read("webcondenser.json").Replace("\r\n", "\n");
+        StringAssert.EndsWith(text, @"
+  ],
+  ""compileDefaults"": {
+    ""compilers"": {
+      ""sass"": {
+        ""autoPrefix"": """",
+        // kept as written
+        ""style"": ""compressed"",
+        ""sourceMap"": false
+      }
+    },
+    ""minifiers"": {
+      ""css"": {
+        ""enabled"": true,
+        ""gzip"": true
+      }
+    }
+  }
+}
+".Replace("\r\n", "\n"));
+
+        CompileConfigResult loaded = CompileConfig.LoadProject(temp.Path);
+        Assert.IsEmpty(loaded.AllDiagnostics.ToList());
+        CompileEntry after = loaded.Entries.Single();
+        Assert.AreEqual("compressed", after.GetOption("style"));
+        Assert.AreEqual(before.DefaultOptions.Count, after.DefaultOptions.Count);
+        Assert.IsTrue(after.Minify.Enabled);
+        Assert.AreEqual(before.Minify.GetBool("gzip", false), after.Minify.GetBool("gzip", false));
+        Assert.IsTrue(after.Minify.GetBool("gzip", false));
+    }
+
+    [TestMethod]
+    [DataRow("{ \"compilers\": { \"less\": { }, \"sass\": { \"style\": \"compressed\" } }, \"minifiers\": { \"javascript\": { }, \"css\": { \"gzip\": true } } }")]
+    [DataRow("{\n\t\"compilers\": {\n\t\t\"less\": {},\n\t\t\"sass\": {\n\t\t\t\"style\": \"compressed\"\n\t\t}\n\t},\n\t\"minifiers\": {\n\t\t\"css\": { \"gzip\": true },\n\t\t\"javascript\": {}\n\t}\n}")]
+    [DataRow("{ 'Compilers': { 'SASS': { 'style': 'compressed' }, 'sass': { 'style': 'compressed', 'x': '}' }, \"stylus\": 1 }, \"minifiers\": { \"css\": { \"gzip\": true }, }, \"other\": [ 1 ] }")]
+    public void Import_cuts_the_defaults_down_however_they_are_written(string defaults)
+    {
+        using var temp = new TempDir();
+        temp.Write("compilerconfig.json", LegacyCompile.Replace(@"""minify"": { ""enabled"": false },", string.Empty));
+        temp.Write("compilerconfig.json.defaults", defaults);
+
+        ImportResult import = ProjectImport.Import(temp.Path);
+
+        Assert.IsTrue(import.Success, string.Join(Environment.NewLine, import.Diagnostics.Select(d => d.ToString())));
+        Assert.AreEqual(DiagnosticCodes.ImportLeftOut, import.Diagnostics.Single().Code);
+        string text = temp.Read("webcondenser.json");
+        Assert.DoesNotContain("less", text);
+        Assert.DoesNotContain("javascript", text);
+        Assert.DoesNotContain("stylus", text);
+        Assert.DoesNotContain("other", text);
+
+        CompileConfigResult loaded = CompileConfig.LoadProject(temp.Path);
+        Assert.IsEmpty(loaded.AllDiagnostics.ToList(), text);
+        CompileEntry entry = loaded.Entries.Single();
+        Assert.AreEqual("compressed", entry.GetOption("style"));
+        Assert.IsTrue(entry.Minify.GetBool("gzip", false), text);
+    }
+
+    [TestMethod]
+    public void Import_with_no_used_defaults_leaves_an_empty_section()
+    {
+        using var temp = new TempDir();
+        temp.Write("compilerconfig.json", LegacyCompile);
+        temp.Write("compilerconfig.json.defaults", "{ \"compilers\": { \"less\": { } } }");
+
+        ImportResult import = ProjectImport.Import(temp.Path);
+
+        Assert.IsTrue(import.Success);
+        StringAssert.Contains(temp.Read("webcondenser.json"), "\"compileDefaults\": {}");
+        Assert.IsEmpty(CompileConfig.LoadProject(temp.Path).AllDiagnostics.ToList());
+    }
+
+    [TestMethod]
+    public void Import_says_which_project_files_still_name_the_old_files()
+    {
+        using var temp = new TempDir();
+        temp.Write("bundleconfig.json", LegacyBundles);
+        temp.Write("compilerconfig.json", LegacyCompile);
+        string stale = temp.Write("App.csproj", "<Project>\n  <ItemGroup>\n    <Content Remove=\"bundleconfig.json\" />\n    <None Include=\"bundleconfig.json\" />\n    <None Include=\"compilerconfig.json\" />\n  </ItemGroup>\n</Project>");
+        temp.Write("Other.csproj", "<Project>\n  <ItemGroup>\n    <None Include=\"Sub\\bundleconfig.json;bundleconfig.json.bak;mybundleconfig.json;compilerconfig.json.defaults\" />\n  </ItemGroup>\n</Project>");
+        temp.Write("App.csproj.user", "<Project><!-- bundleconfig.json --></Project>");
+
+        ImportResult import = ProjectImport.Import(temp.Path);
+
+        Assert.IsTrue(import.Success);
+        Assert.IsTrue(import.Changed);
+        Diagnostic warning = import.Diagnostics.Single();
+        Assert.AreEqual(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.AreEqual(DiagnosticCodes.ProjectFileOutdated, warning.Code);
+        Assert.AreEqual(stale, warning.File);
+        StringAssert.StartsWith(warning.Message, "App.csproj still refers to bundleconfig.json, compilerconfig.json. Refer to webcondenser.json there instead");
+    }
+
+    [TestMethod]
+    public void A_project_file_is_only_checked_for_what_was_imported()
+    {
+        using var temp = new TempDir();
+        temp.Write("bundleconfig.json", LegacyBundles);
+        temp.Write("compilerconfig.json", LegacyCompile);
+        temp.Write("App.csproj", "<Project><ItemGroup><None Include=\"compilerconfig.json\" /></ItemGroup></Project>");
+
+        ImportResult import = ProjectImport.Import(temp.Path, new ImportOptions { Compile = false });
+
+        Assert.IsTrue(import.Changed);
+        Assert.IsEmpty(import.Diagnostics.ToList());
     }
 
     [TestMethod]

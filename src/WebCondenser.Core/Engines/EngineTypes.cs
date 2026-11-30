@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -105,10 +106,13 @@ public sealed class EngineResolverOptions
 
     internal HttpMessageHandler? HttpHandler { get; set; }
 
-    // Settings a user or build agent supplies through environment variables.
-    public static EngineResolverOptions FromEnvironment() => From(Environment.GetEnvironmentVariable);
+    // Set when the user's settings file cannot be used; resolving an engine then fails with it.
+    internal string? SettingsProblem { get; set; }
 
-    internal static EngineResolverOptions From(Func<string, string?> variable)
+    // Settings a user or build agent supplies: environment variables, then the user's settings file.
+    public static EngineResolverOptions FromEnvironment() => From(Environment.GetEnvironmentVariable, UserSettings.Load());
+
+    internal static EngineResolverOptions From(Func<string, string?> variable, UserSettings? user = null)
     {
         string? Value(string name)
         {
@@ -122,11 +126,13 @@ public sealed class EngineResolverOptions
             return value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
         }
 
+        Diagnostic? problem = user?.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
         var options = new EngineResolverOptions
         {
-            CacheDirectory = Value(CacheVariable),
-            MirrorUrl = Value(MirrorVariable),
-            AllowDownload = !IsOn(OfflineVariable),
+            CacheDirectory = Value(CacheVariable) ?? (user?.CacheDirectory == null ? null : Environment.ExpandEnvironmentVariables(user.CacheDirectory)),
+            MirrorUrl = Value(MirrorVariable) ?? user?.MirrorUrl,
+            AllowDownload = !IsOn(OfflineVariable) && user?.Offline != true,
+            SettingsProblem = problem == null ? null : $"{problem.File}: {problem.Message}",
         };
 
         if (Value(EsbuildPathVariable) is string esbuild)

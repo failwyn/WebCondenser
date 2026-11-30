@@ -92,6 +92,55 @@ internal sealed class EngineManifest
     public static bool IsComplete(EngineKind kind, string folder) =>
         RequiredFiles(kind).All(f => File.Exists(Path.Combine(folder, f.Replace('/', Path.DirectorySeparatorChar))));
 
+    // Highest version first; a pre-release comes after its release.
+    public static List<string> NewestFirst(IEnumerable<string> versions) =>
+        versions.Distinct(StringComparer.Ordinal).OrderByDescending(v => v, VersionOrder.Instance).ToList();
+
     public EngineRelease? Find(EngineKind kind, string version, string rid) =>
         _releases.FirstOrDefault(r => r.Kind == kind && r.Version == version && r.Rid == rid);
+
+    // The versions with a known hash for any of the given platforms.
+    public IEnumerable<string> Versions(EngineKind kind, IEnumerable<string> rids) =>
+        _releases.Where(r => r.Kind == kind && rids.Contains(r.Rid)).Select(r => r.Version).Distinct();
+
+    private sealed class VersionOrder : IComparer<string>
+    {
+        public static readonly VersionOrder Instance = new VersionOrder();
+
+        public int Compare(string? x, string? y)
+        {
+            string[] a = Split(x ?? string.Empty, out string preA);
+            string[] b = Split(y ?? string.Empty, out string preB);
+            for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+            {
+                int order = CompareNumbers(i < a.Length ? a[i] : "0", i < b.Length ? b[i] : "0");
+                if (order != 0)
+                {
+                    return order;
+                }
+            }
+
+            if (preA.Length == 0 || preB.Length == 0)
+            {
+                return (preA.Length == 0 ? 1 : 0) - (preB.Length == 0 ? 1 : 0);
+            }
+
+            return string.CompareOrdinal(preA, preB);
+        }
+
+        private static string[] Split(string version, out string preRelease)
+        {
+            int dash = version.IndexOf('-');
+            preRelease = dash < 0 ? string.Empty : version.Substring(dash + 1);
+            return (dash < 0 ? version : version.Substring(0, dash)).Split('.');
+        }
+
+        // Compares digit strings of any length.
+        private static int CompareNumbers(string a, string b)
+        {
+            a = a.TrimStart('0');
+            b = b.TrimStart('0');
+            return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
+        }
+    }
 }

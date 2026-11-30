@@ -56,6 +56,13 @@ public static class ProjectImport
     private const string Indent = "  ";
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
+    // The only parts of compilerconfig.json.defaults that are read: group and member.
+    private static readonly KeyValuePair<string, string>[] UsedDefaults =
+    {
+        new KeyValuePair<string, string>("compilers", "sass"),
+        new KeyValuePair<string, string>("minifiers", "css"),
+    };
+
     public static ImportResult Import(string projectDirectory, ImportOptions? options = null)
     {
         options ??= new ImportOptions();
@@ -134,7 +141,17 @@ public static class ProjectImport
             {
                 imported.Add(section.SourceFile);
                 Retire(section.SourceFile, options.OldFiles);
+                if (section.LeftOut.Count > 0)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticSeverity.Info,
+                        DiagnosticCodes.ImportLeftOut,
+                        $"Not imported from {Path.GetFileName(section.SourceFile)} because WebCondenser does not use them: {string.Join(", ", section.LeftOut)}.",
+                        target));
+                }
             }
+
+            CheckProjectFiles(directory, imported, diagnostics);
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {
@@ -148,9 +165,10 @@ public static class ProjectImport
     private static bool TryExtract(string text, Section section, List<Diagnostic> diagnostics)
     {
         string name = Path.GetFileName(section.SourceFile);
+        object? parsed;
         try
         {
-            object? parsed = Json.Parse(text);
+            parsed = Json.Parse(text);
             bool rightShape = section.Open == '[' ? parsed.AsArray() != null : parsed.AsObject() != null;
             if (!rightShape)
             {
@@ -178,7 +196,53 @@ public static class ProjectImport
 
         section.Leading = text.Substring(0, start).TrimStart((char)0xFEFF).Trim();
         section.Value = text.Substring(start, end - start + 1);
+        if (section.Property == "compileDefaults")
+        {
+            KeepUsedDefaults(text, start, parsed.AsObject()!, section);
+        }
+
         return true;
+    }
+
+    // Cuts the defaults down to the two parts that are read, each as it was written.
+    private static void KeepUsedDefaults(string text, int open, Dictionary<string, object?> root, Section section)
+    {
+        var kept = new List<string>();
+        foreach (KeyValuePair<string, object?> group in root)
+        {
+            string? used = UsedDefaults.FirstOrDefault(u => string.Equals(u.Key, group.Key, StringComparison.OrdinalIgnoreCase)).Value;
+            Dictionary<string, object?>? members = group.Value.AsObject();
+            if (used == null || members == null)
+            {
+                section.LeftOut.Add(group.Key);
+                continue;
+            }
+
+            section.LeftOut.AddRange(members.Keys
+                .Where(k => !string.Equals(k, used, StringComparison.OrdinalIgnoreCase))
+                .Select(k => group.Key + "." + k));
+
+            if (members.ContainsKey(used)
+                && JsonText.FindMember(text, open, group.Key, out int groupName, out int groupOpen, out _)
+                && JsonText.FindMember(text, groupOpen, used, out int memberName, out int memberStart, out int memberEnd))
+            {
+                string outer = JsonText.LineIndent(text, groupName) ?? Indent;
+                string? inner = JsonText.LineIndent(text, memberName);
+                if (inner == null || inner.Length <= outer.Length)
+                {
+                    inner = outer + outer;
+                }
+
+                string member = text.Substring(memberName, memberEnd - memberName + 1);
+                kept.Add(outer + Json.Quote(group.Key) + ": {\n" + inner + member + "\n" + outer + "}");
+            }
+        }
+
+        // Nothing to cut: the section stays exactly as written.
+        if (section.LeftOut.Count > 0)
+        {
+            section.Value = kept.Count == 0 ? "{}" : "{\n" + string.Join(",\n", kept) + "\n}";
+        }
     }
 
     private static string Format(Section section, string newline)
@@ -240,6 +304,50 @@ public static class ProjectImport
         }
     }
 
+    // Says which project files beside the config still name a file that was imported.
+    private static void CheckProjectFiles(string directory, List<string> imported, List<Diagnostic> diagnostics)
+    {
+        List<string> names = imported.Select(f => Path.GetFileName(f)).ToList();
+        try
+        {
+            foreach (string project in Directory.GetFiles(directory).Where(f => f.EndsWith("proj", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            {
+                string text = ReadText(project);
+                List<string> named = names.Where(n => Mentions(text, n)).ToList();
+                if (named.Count > 0)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticSeverity.Warning,
+                        DiagnosticCodes.ProjectFileOutdated,
+                        $"{Path.GetFileName(project)} still refers to {string.Join(", ", named)}. Refer to {ProjectSettings.FileName} there instead so that it is handled the same way, for example kept out of the published site.",
+                        project));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+        }
+    }
+
+    // True when the text names the file itself, not a longer name or one in another folder.
+    private static bool Mentions(string text, string fileName)
+    {
+        for (int i = text.IndexOf(fileName, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(fileName, i + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            char before = i == 0 ? ' ' : text[i - 1];
+            int after = i + fileName.Length;
+            bool startsHere = !IsNameCharacter(before) && before != '\\' && before != '/';
+            if (startsHere && (after >= text.Length || !IsNameCharacter(text[after])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNameCharacter(char c) => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-';
+
     private static string[] SplitLines(string text) =>
         text.Length == 0 ? Array.Empty<string>() : text.Replace("\r\n", "\n").Split('\n');
 
@@ -272,5 +380,8 @@ public static class ProjectImport
         public string Leading { get; set; } = string.Empty;
 
         public string Value { get; set; } = string.Empty;
+
+        // Parts of the old file that were not carried over.
+        public List<string> LeftOut { get; } = new List<string>();
     }
 }

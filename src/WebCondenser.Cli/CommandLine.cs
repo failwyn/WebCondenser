@@ -19,11 +19,12 @@ internal sealed class CommandLine
     public const string Build = "build";
     public const string Clean = "clean";
     public const string Import = "import";
+    public const string Init = "init";
     public const string Engines = "engines";
     public const string SeedEngines = "seed-engines";
     public const string Help = "help";
 
-    private static readonly string[] Verbs = { Build, Clean, Import, Engines, SeedEngines, Help };
+    private static readonly string[] Verbs = { Build, Clean, Import, Init, Engines, SeedEngines, Help };
 
     private static readonly string[] Flags =
     {

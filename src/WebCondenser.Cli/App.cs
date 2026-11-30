@@ -70,6 +70,7 @@ internal sealed class App
             {
                 case CommandLine.Clean: return Clean(command);
                 case CommandLine.Import: return Import(command);
+                case CommandLine.Init: return Init(command);
                 case CommandLine.Engines: return await ShowEnginesAsync(command, cancellationToken).ConfigureAwait(false);
                 case CommandLine.SeedEngines: return await SeedEnginesAsync(command, cancellationToken).ConfigureAwait(false);
                 default: return await BuildAsync(command, cancellationToken).ConfigureAwait(false);
@@ -232,6 +233,19 @@ internal sealed class App
             {
                 _out.WriteLine("Nothing was imported.");
             }
+        }
+
+        return result.Success ? Ok : Failed;
+    }
+
+    private int Init(CommandLine command)
+    {
+        command.Allow("quiet");
+        ProjectFileEdit result = ProjectConfigEditor.Create(ProjectDirectory(TargetPath(command)));
+        Print(result.Diagnostics);
+        if (result.Changed && !command.Has("quiet"))
+        {
+            _out.WriteLine($"Created {result.File}. Add the files to compile and bundle to it.");
         }
 
         return result.Success ? Ok : Failed;

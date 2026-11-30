@@ -12,6 +12,8 @@ Usage:
   webcondenser clean [path]                    Delete the generated files
   webcondenser import [path] [options]         Move bundleconfig.json and compilerconfig.json
                                                into webcondenser.json
+  webcondenser init [path]                     Start a webcondenser.json in a project that has no
+                                               config file yet
   webcondenser engines [path] [options]        Show which engines are used and where they come from
   webcondenser seed-engines [path] [options]   Download the engines into the cache, for example to
                                                prepare a machine without internet access

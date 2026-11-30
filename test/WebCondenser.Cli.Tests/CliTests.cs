@@ -61,7 +61,7 @@ public class CliTests
 
             Assert.AreEqual(App.Ok, run.ExitCode);
             Assert.AreEqual(string.Empty, run.Error);
-            foreach (string verb in new[] { "[build]", "clean", "import", "engines", "seed-engines" })
+            foreach (string verb in new[] { "[build]", "clean", "import", "init", "engines", "seed-engines" })
             {
                 StringAssert.Contains(run.Out, "webcondenser " + verb);
             }
@@ -280,6 +280,44 @@ public class CliTests
         Assert.IsTrue(temp.Exists("bundleconfig.json"));
         Assert.IsFalse(temp.Exists("bundleconfig.json.bak"));
         Assert.DoesNotContain("\"compile\"", temp.Read("webcondenser.json"));
+    }
+
+    [TestMethod]
+    public void Import_says_what_it_left_out_and_which_project_file_is_out_of_date()
+    {
+        using TempDir temp = NewProject();
+        temp.Write("compilerconfig.json.defaults", @"{ ""compilers"": { ""less"": { }, ""sass"": { } } }");
+        temp.Write("App.csproj", @"<Project><ItemGroup><None Include=""bundleconfig.json"" /></ItemGroup></Project>");
+
+        Outcome run = Run("import", temp.Path);
+
+        Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
+        StringAssert.Contains(run.Out, "message WC1015: Not imported from compilerconfig.json.defaults because WebCondenser does not use them: compilers.less.");
+        StringAssert.Contains(run.Error, "App.csproj: warning WC1016: App.csproj still refers to bundleconfig.json.");
+        StringAssert.Contains(run.Out, "Imported bundleconfig.json, compilerconfig.json, compilerconfig.json.defaults into webcondenser.json.");
+    }
+
+    [TestMethod]
+    public void Init_starts_a_config_file_once_and_not_beside_the_old_files()
+    {
+        using var temp = new TempDir();
+
+        Outcome created = Run("init", temp.Path);
+        Outcome again = Run("init", temp.Path);
+        using TempDir old = NewProject();
+        Outcome refused = Run("init", old.Path);
+
+        Assert.AreEqual(App.Ok, created.ExitCode, created.Error);
+        StringAssert.Contains(created.Out, "Created " + temp.File("webcondenser.json"));
+        Assert.IsTrue(temp.Exists("webcondenser.json"));
+        Assert.AreEqual(App.Ok, Run(temp.Path, "-q").ExitCode, "an empty starter file builds nothing and is not an error");
+
+        Assert.AreEqual(App.Ok, again.ExitCode);
+        StringAssert.Contains(again.Out, "message WC1017: webcondenser.json is already there");
+
+        Assert.AreEqual(App.Failed, refused.ExitCode);
+        StringAssert.Contains(refused.Error, "error WC1018: This project uses bundleconfig.json and compilerconfig.json. Import them into webcondenser.json");
+        Assert.IsFalse(old.Exists("webcondenser.json"));
     }
 
     [TestMethod]

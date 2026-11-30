@@ -43,6 +43,67 @@ public sealed class EngineResolver
 
     public string CacheDirectory => _cacheDirectory;
 
+    // Highest version first, each version once.
+    public static IReadOnlyList<string> NewestFirst(IEnumerable<string> versions) => EngineManifest.NewestFirst(versions);
+
+    // Versions that need no lookup: the default, those with a built-in hash and those in the cache. Newest first.
+    public IReadOnlyList<string> GetLocalVersions(EngineKind kind)
+    {
+        string[] rids = GetRuntimeIdentifiers();
+        var versions = new List<string> { EngineManifest.DefaultVersion(kind) };
+        versions.AddRange(_manifest.Versions(kind, rids));
+
+        string folder = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind));
+        if (Directory.Exists(folder))
+        {
+            versions.AddRange(Directory.GetDirectories(folder)
+                .Select(d => Path.GetFileName(d))
+                .Where(v => EngineManifest.IsValidVersion(v) && rids.Any(rid => EngineManifest.IsComplete(kind, Path.Combine(folder, v, rid)))));
+        }
+
+        return EngineManifest.NewestFirst(versions);
+    }
+
+    // Released versions from the mirror or npmjs.org, newest first, without pre-releases.
+    public async Task<IReadOnlyList<string>> GetPublishedVersionsAsync(EngineKind kind, CancellationToken cancellationToken = default)
+    {
+        CheckSettings();
+        string name = EngineManifest.DirectoryName(kind);
+        if (!_options.AllowDownload)
+        {
+            throw new EngineResolutionException($"The versions of {name} were not looked up because downloads are turned off.");
+        }
+
+        string package = EngineManifest.PackageName(kind, GetRuntimeIdentifiers()[0]);
+        using HttpClient http = CreateClient(TimeSpan.FromSeconds(30));
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.npm.install-v1+json");
+
+        Exception? last = null;
+        foreach (string registry in Registries())
+        {
+            var url = new Uri(registry + "/" + package.Replace("/", "%2F"));
+            try
+            {
+                byte[] body = await GetBytesAsync(http, url, cancellationToken).ConfigureAwait(false);
+                Dictionary<string, object?>? versions = Json.Parse(System.Text.Encoding.UTF8.GetString(body)).AsObject()?.Get("versions").AsObject();
+                if (versions == null)
+                {
+                    throw new EngineResolutionException($"{url.Host} returned no version list for {package}.");
+                }
+
+                return EngineManifest.NewestFirst(versions.Keys.Where(v => EngineManifest.IsValidVersion(v) && v.IndexOf('-') < 0));
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is FormatException ||
+                                       ex is EngineResolutionException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                last = ex;
+            }
+        }
+
+        throw last as EngineResolutionException
+            ?? new EngineResolutionException($"The versions of {name} could not be listed: {last?.Message}", last ?? new IOException());
+    }
+
     // Puts one engine build in the cache, downloading it when it is not there yet.
     public async Task<EngineLocation> InstallAsync(
         EngineKind kind,
@@ -50,6 +111,7 @@ public sealed class EngineResolver
         string? runtimeIdentifier = null,
         CancellationToken cancellationToken = default)
     {
+        CheckSettings();
         version ??= EngineManifest.DefaultVersion(kind);
         if (!EngineManifest.IsValidVersion(version))
         {
@@ -114,6 +176,7 @@ public sealed class EngineResolver
         string? requestedVersion = null,
         CancellationToken cancellationToken = default)
     {
+        CheckSettings();
         if (requestedVersion != null && !EngineManifest.IsValidVersion(requestedVersion))
         {
             throw new EngineResolutionException($"'{requestedVersion}' is not a valid engine version.");
@@ -252,22 +315,8 @@ public sealed class EngineResolver
         EngineRelease? known = _manifest.Find(kind, version, rid);
         string package = known?.Package ?? EngineManifest.PackageName(kind, rid);
 
-        var registries = new List<string>();
-        if (!string.IsNullOrWhiteSpace(_options.MirrorUrl))
-        {
-            if (!Uri.TryCreate(_options.MirrorUrl, UriKind.Absolute, out Uri? mirror) || (mirror.Scheme != Uri.UriSchemeHttps && mirror.Scheme != Uri.UriSchemeHttp))
-            {
-                throw new EngineResolutionException($"The mirror URL '{_options.MirrorUrl}' is not a valid http(s) address.");
-            }
-
-            registries.Add(_options.MirrorUrl!.TrimEnd('/'));
-        }
-
-        registries.Add(NpmRegistry);
-
-        using HttpClient http = _options.HttpHandler != null ? new HttpClient(_options.HttpHandler, disposeHandler: false) : new HttpClient();
-        http.Timeout = TimeSpan.FromMinutes(5);
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("WebCondenser");
+        List<string> registries = Registries();
+        using HttpClient http = CreateClient(TimeSpan.FromMinutes(5));
 
         string? integrity = known?.Integrity;
         if (integrity == null)
@@ -312,6 +361,40 @@ public sealed class EngineResolver
 
         throw last as EngineResolutionException
             ?? new EngineResolutionException($"{name} {version} could not be downloaded: {last?.Message}", last ?? new IOException());
+    }
+
+    // The mirror, when one is set, and then npmjs.org.
+    private List<string> Registries()
+    {
+        var registries = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_options.MirrorUrl))
+        {
+            if (!UserSettings.IsValidMirrorUrl(_options.MirrorUrl!))
+            {
+                throw new EngineResolutionException($"The mirror URL '{_options.MirrorUrl}' is not a valid http(s) address.");
+            }
+
+            registries.Add(_options.MirrorUrl!.TrimEnd('/'));
+        }
+
+        registries.Add(NpmRegistry);
+        return registries;
+    }
+
+    private HttpClient CreateClient(TimeSpan timeout)
+    {
+        HttpClient http = _options.HttpHandler != null ? new HttpClient(_options.HttpHandler, disposeHandler: false) : new HttpClient();
+        http.Timeout = timeout;
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("WebCondenser");
+        return http;
+    }
+
+    private void CheckSettings()
+    {
+        if (_options.SettingsProblem != null)
+        {
+            throw new EngineResolutionException(_options.SettingsProblem);
+        }
     }
 
     private static async Task<string> GetSignedIntegrityAsync(HttpClient http, List<string> registries, string package, string version, CancellationToken cancellationToken)
