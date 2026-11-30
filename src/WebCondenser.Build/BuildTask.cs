@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Build.Framework;
 using WebCondenser.Engines;
@@ -24,6 +25,16 @@ public sealed class BuildTask : CondenserTask
 
     // Lets a pinned engine version without a built-in hash be downloaded; its npm signature is still checked.
     public bool AllowUnlistedEngines { get; set; }
+
+    // The folder whose files the project counts as content by itself, such as wwwroot; empty to report none.
+    public string? ContentFolder { get; set; }
+
+    // The files the project already lists.
+    public string[]? KnownFiles { get; set; }
+
+    // Generated files in the content folder that the project does not list yet.
+    [Output]
+    public string[] NewContent { get; private set; } = Array.Empty<string>();
 
     internal Func<EngineResolverOptions> EngineOptions { get; set; } = EngineResolverOptions.FromEnvironment;
 
@@ -59,7 +70,38 @@ public sealed class BuildTask : CondenserTask
 
         ProjectResult result = new ProjectProcessor(options).Process(directory, Cancellation);
         Report(result.ConfigDiagnostics);
+        NewContent = FindNewContent(directory);
         return result.Success;
+    }
+
+    private string[] FindNewContent(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(ContentFolder))
+        {
+            return Array.Empty<string>();
+        }
+
+        string folder = Path.Combine(directory, ContentFolder!.Trim()) + Path.DirectorySeparatorChar;
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (string file in KnownFiles ?? Array.Empty<string>())
+            {
+                known.Add(Path.GetFullPath(Path.Combine(directory, file)));
+            }
+
+            return ProjectProcessor.Outputs(directory)
+                .Select(Path.GetFullPath)
+                .Where(f => f.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && !known.Contains(f) && File.Exists(f))
+                .Select(f => Relative(directory, f))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+        {
+            Message(MessageImportance.Low, "WebCondenser: the generated files could not be listed. " + ex.Message);
+            return Array.Empty<string>();
+        }
     }
 
     private bool ResolveEngines(string directory, ProjectProcessorOptions options)

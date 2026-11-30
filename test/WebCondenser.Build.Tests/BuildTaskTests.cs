@@ -127,6 +127,31 @@ public class BuildTaskTests
     }
 
     [TestMethod]
+    public void Generated_files_in_the_content_folder_are_named_unless_the_project_lists_them()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/one.js", "var counter = 0;\n");
+        temp.Write("bundleconfig.json", @"[
+            { ""outputFileName"": ""wwwroot/js/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""minify"": { ""enabled"": false } },
+            { ""outputFileName"": ""wwwroot/js/listed.js"", ""inputFiles"": [ ""js/one.js"" ], ""minify"": { ""enabled"": false } },
+            { ""outputFileName"": ""elsewhere/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""minify"": { ""enabled"": false } } ]");
+        BuildTask plain = NewTask(temp, new FakeBuildEngine());
+        BuildTask web = NewTask(temp, new FakeBuildEngine());
+        web.ContentFolder = "wwwroot";
+        web.KnownFiles = new[] { "wwwroot/js/listed.js", "appsettings.json" };
+        BuildTask again = NewTask(temp, new FakeBuildEngine());
+        again.ContentFolder = "wwwroot";
+
+        Assert.IsTrue(plain.Execute());
+        Assert.IsTrue(web.Execute());
+        Assert.IsTrue(again.Execute());
+
+        Assert.IsEmpty(plain.NewContent, "nothing is named for a project with no content folder");
+        CollectionAssert.AreEqual(new[] { Slashes("wwwroot/js/all.js") }, web.NewContent);
+        CollectionAssert.AreEqual(new[] { Slashes("wwwroot/js/all.js"), Slashes("wwwroot/js/listed.js") }, again.NewContent, "files that did not change are named too");
+    }
+
+    [TestMethod]
     public void A_project_without_config_files_is_left_alone()
     {
         using var temp = new TempDir();

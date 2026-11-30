@@ -25,10 +25,10 @@ public class TargetsFileTests
 </Project>");
     }
 
-    private static string Show(string project, string arguments = "")
+    private static string Show(string project, string arguments = "", string targets = "Show")
     {
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
-        var start = new ProcessStartInfo(dotnet, $"msbuild \"{project}\" -nologo -v:m -nr:false -t:Show {arguments}")
+        var start = new ProcessStartInfo(dotnet, $"msbuild \"{project}\" -nologo -v:m -nr:false -t:{targets} {arguments}")
         {
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -60,5 +60,27 @@ public class TargetsFileTests
         string output = Show(NewProject(temp), "-p:WebCondenserPublishConfig=true");
 
         StringAssert.Contains(output, "webcondenser.json=PreserveNewest;bundleconfig.json=PreserveNewest");
+    }
+
+    [TestMethod]
+    public void A_web_project_counts_a_file_made_under_wwwroot_as_content_in_the_same_build()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/one.js", "var counter = 0;\n");
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""wwwroot/js/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""minify"": { ""enabled"": false } } ]");
+        string project = NewProject(temp);
+        string task = "\"-p:WebCondenserTaskAssembly=" + Path.Combine(AppContext.BaseDirectory, "WebCondenser.Build.dll") + "\"";
+        string made = Path.Combine("wwwroot", "js", "all.js") + "=PreserveNewest";
+
+        string web = Show(project, task + " -p:UsingMicrosoftNETSdkWeb=true", "WebCondenserBuild;Show");
+        string library = Show(project, task + " -p:UsingMicrosoftNETSdkRazor=true", "WebCondenserBuild;Show");
+        string other = Show(project, task, "WebCondenserBuild;Show");
+        string optedOut = Show(project, task + " -p:UsingMicrosoftNETSdkWeb=true -p:WebCondenserContentOutputs=false", "WebCondenserBuild;Show");
+
+        Assert.IsTrue(temp.Exists("wwwroot/js/all.js"));
+        StringAssert.Contains(web, made);
+        StringAssert.Contains(library, made);
+        Assert.IsFalse(other.Contains(made), other);
+        Assert.IsFalse(optedOut.Contains(made), optedOut);
     }
 }
