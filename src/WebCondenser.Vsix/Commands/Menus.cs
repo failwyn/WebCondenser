@@ -37,6 +37,7 @@ internal static class Menus
             MenuChild.Command<AddBundleCommand>(),
             MenuChild.Command<ImportCommand>(),
             MenuChild.Separator,
+            MenuChild.Command<CompileOnBuildCommand>(),
             MenuChild.Command<SettingsCommand>(),
         },
     };
@@ -61,6 +62,7 @@ internal static class Menus
             MenuChild.Command<AddBundleCommand>(),
             MenuChild.Command<ImportCommand>(),
             MenuChild.Separator,
+            MenuChild.Command<CompileOnBuildCommand>(),
             MenuChild.Command<SettingsCommand>(),
         },
     };

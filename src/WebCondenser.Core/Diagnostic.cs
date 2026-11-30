@@ -82,6 +82,7 @@ public static class DiagnosticCodes
     public const string ProjectFileOutdated = "WC1016";
     public const string AlreadyPresent = "WC1017";
     public const string ImportInstead = "WC1018";
+    public const string ProjectFileNotEditable = "WC1019";
 
     public const string EngineError = "WC2001";
     public const string EngineWarning = "WC2002";

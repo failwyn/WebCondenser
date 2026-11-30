@@ -90,6 +90,22 @@ internal sealed class SolutionWatcher : IDisposable
         }
     }
 
+    // The project file of every project in the solution.
+    public async Task<IReadOnlyList<string>> GetProjectFilesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            IQueryResults<IProjectSnapshot> projects = await _extensibility.Workspaces()
+                .QueryProjectsAsync(p => p.With(x => x.Path), cancellationToken)
+                .ConfigureAwait(false);
+            return projects.Select(p => p.Path).Where(p => !string.IsNullOrEmpty(p) && File.Exists(p)).Select(p => p!).ToList();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
     public void Dispose()
     {
         _timer?.Dispose();
