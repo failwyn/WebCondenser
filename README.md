@@ -1,11 +1,152 @@
 # WebCondenser
 
+WebCondenser compiles Sass and bundles and minifies JavaScript and CSS for .NET web projects. It is the successor to [Bundler & Minifier](https://github.com/failwyn/BundlerMinifier) and [Web Compiler](https://github.com/failwyn/WebCompiler), and it reads their configuration files as they are.
+
+It comes in three parts that share the same core and the same configuration:
+
+- a **Visual Studio extension** (2022 and 2026) that rebuilds your outputs as you save
+- a **NuGet build package** that does the same work in `dotnet build`, MSBuild and CI
+- a **command-line tool** for everything else
+
+It runs [esbuild](https://esbuild.github.io/), [Dart Sass](https://sass-lang.com/dart-sass/) and, for projects that ask for it, [Lightning CSS](https://lightningcss.dev/) directly, so there is no Node.js to install. It runs on Windows, x64 and arm64.
+
+## Sponsor
+
+WebCondenser is free. If it is useful to you or your company, you can support its upkeep through [GitHub Sponsors](https://github.com/sponsors/failwyn).
+
+## Quick start
+
+### 1. Install
+
+Pick the parts you need. They work together.
+
+**Visual Studio extension.** In Visual Studio 2022 (17.14 or later) or 2026, open **Extensions > Manage Extensions**, search for **WebCondenser** and install it.
+
+**Build package.** Add it to the web project:
+
+```
+dotnet add package WebCondenser.Build
+```
+
+In Visual Studio, **Extensions > WebCondenser > Compile on Build** does the same.
+
+**Command-line tool.** It needs the .NET 10 runtime or later:
+
+```
+dotnet tool install --global WebCondenser.Cli
+```
+
+### 2. Say what to build
+
+Put a `webcondenser.json` in the project folder. `webcondenser init` writes a starter, and so do the extension's **Add to Compile List** and **Add to Bundle...** commands on a file in Solution Explorer.
+
+```jsonc
+{
+  // Sass files to compile, each to one stylesheet.
+  "compile": [
+    {
+      "inputFile": "Styles/site.scss",
+      "outputFile": "wwwroot/css/site.css",
+      "minify": {
+        "enabled": true
+      },
+      "sourceMap": false
+    }
+  ],
+
+  // Files to join into one and minify, in the order listed.
+  "bundles": [
+    {
+      "outputFileName": "wwwroot/js/site.min.js",
+      "inputFiles": [
+        "wwwroot/js/one.js",
+        "wwwroot/js/two.js"
+      ],
+      "minify": {
+        "enabled": true
+      },
+      "sourceMap": false
+    }
+  ]
+}
+```
+
+This writes `site.css`, a minified `site.min.css` beside it, and `site.min.js`. `minify` and `sourceMap` are optional and shown with their defaults: set `"enabled": false` to compile or join without minifying, and `"sourceMap": true` to write a source map. Stylesheets are compiled before the bundles are made, so a bundle can take a compiled stylesheet as input. `inputFiles` accepts files, folders, glob patterns and `!` exclusions.
+
+### 3. Build
+
+- **Extension:** save a source file and its outputs are rebuilt. The other commands are under **Extensions > WebCondenser** and on the **WebCondenser** menu when you right-click a file or project in Solution Explorer.
+- **Build package:** build the project as usual. Clean deletes the generated files.
+- **Command-line tool:** run `webcondenser` in the project folder. `webcondenser --help` lists every command and option.
+
+## Coming from Bundler & Minifier or Web Compiler
+
+An existing `bundleconfig.json` and `compilerconfig.json` (with its `compilerconfig.json.defaults`) keep working without changes, so you can install WebCondenser and build straight away.
+
+The old files are a fallback, list by list. A `webcondenser.json` with no `bundles` list takes the bundles from `bundleconfig.json`, and one with no `compile` list takes the stylesheets from `compilerconfig.json`. So you can add a `webcondenser.json` that holds only settings (`engines`, `target`, `cssMinifier`) while the old files go on saying what to build; those settings apply to their entries too. Once `webcondenser.json` has a list of its own, the old file for that list is ignored with a warning.
+
+To move the old files into `webcondenser.json`, run `webcondenser import`, or use **Import into webcondenser.json** on either file in Visual Studio. Entries and comments are carried over, anything that could not be is listed in the output, and the old files are renamed to `.bak`. The command line imports both files unless told otherwise (`--no-bundles`, `--no-compile`); the Visual Studio command imports the file it is run on, so a project can move one at a time.
+
+Uninstall the old extensions and remove their build packages (such as `BuildBundlerMinifier` and `BuildWebCompiler2022`) from the project, or the same files are processed twice.
+
+What is different:
+
+- Minification is done by esbuild, not NUglify. The output is equivalent but not byte for byte the same, and options that only NUglify understood are ignored with a warning.
+- Only Sass (`.scss` and `.sass`) is compiled. Entries for LESS, Stylus and other languages are skipped with a warning.
+- HTML bundles are skipped with a warning.
+
+## Engines
+
+esbuild and Dart Sass come inside the build package. Without it they are downloaded from the npm registry on first use into `%LOCALAPPDATA%\WebCondenser\tools`, and each download is verified before it is run.
+
+[Lightning CSS](https://lightningcss.dev/) is optional and is fetched only by a project that uses it: for vendor prefixes (`autoPrefix`), or as the stylesheet minifier, chosen for the whole project with `"cssMinifier": "lightningcss"` or for one bundle with `"minify": { "engine": "lightningcss" }`.
+
+### Choosing versions
+
+Each release of WebCondenser has a default version of every engine. To give the whole team and the build server a different one, pin it in `webcondenser.json`:
+
+```json
+{
+  "engines": {
+    "esbuild": "0.28.2",
+    "sass": "1.108.2",
+    "lightningcss": "1.33.0"
+  }
+}
+```
+
+A pin is an exact version, and it wins over the copy in the build package. In Visual Studio, **Extensions > WebCondenser > WebCondenser Settings...** lists the published versions to pick from and writes the pin for you. On the command line, `--esbuild-version`, `--sass-version` and `--lightningcss-version` override the pin for one run, and `webcondenser engines` shows which versions a project uses and where they come from.
+
+Each release carries the hashes of the engine versions it knows. Any other version still has its npm registry signature checked, but is downloaded only once you approve it. Visual Studio and the command line ask. A build with no one to ask needs `--allow-unlisted-engines`, `WEBCONDENSER_ALLOW_UNLISTED_ENGINES=1`, or `<WebCondenserAllowUnlistedEngines>true</WebCondenserAllowUnlistedEngines>` in the project file.
+
+### Where engines come from
+
+These settings belong to the machine or the user, never to the project, so opening a repository cannot change where programs are downloaded from.
+
+| Setting | Settings window | Command line | Environment variable |
+|---|---|---|---|
+| npm-compatible registry tried before `registry.npmjs.org`, such as a company mirror | Package source | `--mirror <url>` | `WEBCONDENSER_ENGINE_MIRROR` |
+| Folder the engines are kept in | Engine cache folder | `--engine-cache <folder>` | `WEBCONDENSER_ENGINE_CACHE` |
+| Never download | Work offline | `--offline` | `WEBCONDENSER_OFFLINE=1` |
+| Use this copy of an engine | | `--esbuild-path`, `--sass-path`, `--lightningcss-path` | `WEBCONDENSER_ESBUILD`, `WEBCONDENSER_SASS`, `WEBCONDENSER_LIGHTNINGCSS` |
+
+A command-line option wins over an environment variable, which wins over the settings window. The window stores its choices in `%LOCALAPPDATA%\WebCondenser\settings.json`, and the command-line tool and the build package read them too.
+
+For a machine without internet access, `webcondenser seed-engines` fills the cache ahead of time.
+
+## Built with AI assistance
+
+WebCondenser is developed interactively with an AI coding assistant, Claude Code. The architecture, the design decisions and the scope come from its maintainer, drawing on experience maintaining the official continuations of Bundler & Minifier and Web Compiler. The assistant writes much of the code, tests and documentation within that design, in a back-and-forth of proposing, testing and correcting.
+
+The work follows ordinary engineering practice:
+
+- The design was written down before the code, and the risky parts were proven with small experiments first.
+- An automated test suite runs on .NET 10 and .NET Framework 4.8.
+- Output is compared, on real applications, with that of the tools WebCondenser replaces.
+- The extension is exercised in a running Visual Studio, not only in unit tests.
+
 ## Licence
 
 WebCondenser is released under the [MIT licence](LICENSE.txt).
 
 The engines it runs are separate programs under their own licences: esbuild (MIT), Dart Sass (MIT) and, for projects that ask for it, Lightning CSS (MPL-2.0). The build package carries the first two; see [THIRD-PARTY-NOTICES.txt](src/WebCondenser.Build/THIRD-PARTY-NOTICES.txt).
-
-## Sponsor
-
-WebCondenser is free. If it is useful to you or your company, you can support its upkeep through [GitHub Sponsors](https://github.com/sponsors/failwyn).
