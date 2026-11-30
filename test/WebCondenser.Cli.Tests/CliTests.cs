@@ -24,12 +24,14 @@ public class CliTests
         public string Error { get; set; } = string.Empty;
     }
 
-    // Runs the tool with the machine's environment variables left out.
-    private static Outcome Run(params string[] args)
+    // Runs the tool with the machine's environment variables left out; stand-in engines are accepted.
+    private static Outcome Run(params string[] args) => Run(verify: false, args);
+
+    private static Outcome Run(bool verify, string[] args)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var app = new App(output, error, input: null, environment: () => new EngineResolverOptions());
+        var app = new App(output, error, input: null, environment: () => new EngineResolverOptions { VerifyFiles = verify });
         int exitCode = app.RunAsync(args).GetAwaiter().GetResult();
         return new Outcome { ExitCode = exitCode, Out = output.ToString(), Error = error.ToString() };
     }
@@ -295,6 +297,23 @@ public class CliTests
         StringAssert.Contains(run.Out, "message WC1015: Not imported from compilerconfig.json.defaults because WebCondenser does not use them: compilers.less.");
         StringAssert.Contains(run.Error, "App.csproj: warning WC1016: App.csproj still refers to bundleconfig.json.");
         StringAssert.Contains(run.Out, "Imported bundleconfig.json, compilerconfig.json, compilerconfig.json.defaults into webcondenser.json.");
+    }
+
+    [TestMethod]
+    public void An_engine_whose_file_is_not_the_published_one_is_reported_and_fails()
+    {
+        using TempDir temp = NewProject();
+        FillCache(temp, "cache", EngineResolver.DefaultVersion(EngineKind.Esbuild), EngineResolver.DefaultVersion(EngineKind.Sass));
+
+        Outcome listed = Run(verify: true, new[] { "engines", temp.Path, "--engine-cache", temp.File("cache") });
+        Outcome built = Run(verify: true, new[] { temp.Path, "--engine-cache", temp.File("cache"), "--offline" });
+
+        Assert.AreEqual(App.Failed, listed.ExitCode);
+        StringAssert.Contains(listed.Error, "error WC2007: esbuild " + EngineResolver.DefaultVersion(EngineKind.Esbuild) + " was not run:");
+        StringAssert.Contains(listed.Error, "is not the file that was published");
+        Assert.AreEqual(App.Failed, built.ExitCode);
+        StringAssert.Contains(built.Error, "error WC2007");
+        Assert.IsFalse(temp.Exists("js/all.min.js"));
     }
 
     [TestMethod]

@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="WebCondenser.Core.Tests" />
+    <InternalsVisibleTo Include="WebCondenser.Cli.Tests" />
+    <InternalsVisibleTo Include="WebCondenser.Build.Tests" />
   </ItemGroup>
 
 </Project>

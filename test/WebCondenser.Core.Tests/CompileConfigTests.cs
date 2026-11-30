@@ -320,7 +320,7 @@ public class CompileConfigTests
     {
         using var temp = new TempDir();
         temp.Write($"cache/sass/1.108.2/{Rid}/src/dart.exe", "x");
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
         await Assert.ThrowsExactlyAsync<EngineResolutionException>(() => new EngineResolver(options).ResolveAsync(EngineKind.Sass));
 
@@ -336,7 +336,7 @@ public class CompileConfigTests
         temp.Write("app/webcondenser.json", @"{ ""engines"": { ""sass"": ""1.104.1"" } }");
         string pinned = temp.Write($"cache/sass/1.104.1/{Rid}/src/dart.exe", "x");
         temp.Write($"cache/sass/1.104.1/{Rid}/src/sass.snapshot", "x");
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
         EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Sass, temp.File("app"));
 

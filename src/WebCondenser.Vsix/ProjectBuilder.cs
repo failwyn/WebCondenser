@@ -109,7 +109,7 @@ internal sealed class ProjectBuilder
             }
             catch (EngineResolutionException ex)
             {
-                _log.Write(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineMissing, ex.Message, settings.File ?? path));
+                _log.Write(new Diagnostic(DiagnosticSeverity.Error, ex.FileMismatch ? DiagnosticCodes.EngineChanged : DiagnosticCodes.EngineMissing, ex.Message, settings.File ?? path));
                 return false;
             }
 

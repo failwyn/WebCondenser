@@ -113,6 +113,9 @@ public sealed class EngineResolverOptions
     // Set when the user's settings file cannot be used; resolving an engine then fails with it.
     internal string? SettingsProblem { get; set; }
 
+    // Tests with stand-in engines turn the check of the engine's files off.
+    internal bool VerifyFiles { get; set; } = true;
+
     // Settings a user or build agent supplies: environment variables, then the user's settings file.
     public static EngineResolverOptions FromEnvironment() => From(Environment.GetEnvironmentVariable, UserSettings.Load());
 
@@ -174,4 +177,7 @@ public sealed class EngineResolutionException : Exception
         : base(message, innerException)
     {
     }
+
+    // True when the engine was found but one of its files is not the published one.
+    public bool FileMismatch { get; internal set; }
 }

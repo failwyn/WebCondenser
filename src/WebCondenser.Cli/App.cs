@@ -265,6 +265,7 @@ internal sealed class App
 
         // Lightning CSS is listed only for a project that uses it, or when asked about.
         bool prefixes = required.Contains(EngineKind.LightningCss) || command.Has("lightningcss-version") || command.Has("lightningcss-path");
+        bool changed = false;
         foreach (EngineKind kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
         {
             string note = required.Contains(kind) ? string.Empty : "  (not used by this project)";
@@ -272,6 +273,11 @@ internal sealed class App
             {
                 EngineLocation engine = await resolver.ResolveAsync(kind, directory, command.Get(VersionOption(kind)), cancellationToken).ConfigureAwait(false);
                 _out.WriteLine($"{Name(kind),-12} {engine.Version ?? "-",-10} {Describe(engine.Source),-12} {engine.Path}{note}");
+            }
+            catch (EngineResolutionException ex) when (ex.FileMismatch)
+            {
+                changed = true;
+                PrintEngineError(ex);
             }
             catch (EngineResolutionException)
             {
@@ -281,7 +287,7 @@ internal sealed class App
         }
 
         _out.WriteLine("cache: " + resolver.CacheDirectory);
-        return Ok;
+        return changed ? Failed : Ok;
     }
 
     private async Task<int> SeedEnginesAsync(CommandLine command, CancellationToken cancellationToken)
@@ -487,7 +493,7 @@ internal sealed class App
         string hint = _downloadDeclined && _input == null
             ? $" Pass --allow-unlisted-engines or set {EngineResolverOptions.AllowUnlistedVariable}=1 to allow it."
             : string.Empty;
-        Print(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineMissing, ex.Message + hint));
+        Print(new Diagnostic(DiagnosticSeverity.Error, ex.FileMismatch ? DiagnosticCodes.EngineChanged : DiagnosticCodes.EngineMissing, ex.Message + hint));
     }
 
     private void Report(string state, string output, IReadOnlyList<string> written, IReadOnlyList<Diagnostic> diagnostics, string directory, bool quiet, bool verbose)

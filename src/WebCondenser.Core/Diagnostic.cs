@@ -89,6 +89,7 @@ public static class DiagnosticCodes
     public const string EngineMissing = "WC2004";
     public const string ErrorsNotIgnored = "WC2005";
     public const string TargetTooLow = "WC2006";
+    public const string EngineChanged = "WC2007";
 
     public const string WriteFailed = "WC3001";
 }

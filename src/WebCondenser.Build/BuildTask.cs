@@ -99,7 +99,7 @@ public sealed class BuildTask : CondenserTask
             catch (EngineResolutionException ex)
             {
                 string hint = declined ? $" Set WebCondenserAllowUnlistedEngines to true in the project, or {EngineResolverOptions.AllowUnlistedVariable}=1 on the machine, to allow it." : string.Empty;
-                Report(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineMissing, ex.Message + hint));
+                Report(new Diagnostic(DiagnosticSeverity.Error, ex.FileMismatch ? DiagnosticCodes.EngineChanged : DiagnosticCodes.EngineMissing, ex.Message + hint));
                 return false;
             }
 

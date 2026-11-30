@@ -97,7 +97,7 @@ public class EngineTests
         using var temp = new TempDir();
         string cached = temp.Write($"cache/esbuild/0.28.2/{Rid}/esbuild.exe", "x");
         var handler = new FakeHttpHandler(_ => throw new InvalidOperationException("no network expected"));
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler, VerifyFiles = false };
 
         EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
 
@@ -292,7 +292,7 @@ public class EngineTests
         temp.Write("app/obj/project.assets.json",
             "{ \"version\": 3, \"libraries\": { \"Other/1.0.0\": { \"path\": \"other/1.0.0\" }, \"WebCondenser.Build/1.4.0\": { \"type\": \"package\", \"path\": \"webcondenser.build/1.4.0\" } }, " +
             "\"packageFolders\": { " + WebCondenser.Internal.Json.Quote(packages) + ": {} } }");
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
         EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"));
 

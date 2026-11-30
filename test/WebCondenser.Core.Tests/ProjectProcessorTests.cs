@@ -258,7 +258,7 @@ public class ProjectProcessorTests
         string exe = temp.Write($"packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
         temp.Write("packages/WebCondenser.Build.1.4.0/tools/engines.json", "{ \"esbuild\": \"0.28.2\" }");
         var messages = new List<string>();
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, PackageDirectory = package, Log = messages.Add };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, PackageDirectory = package, Log = messages.Add, VerifyFiles = false };
         temp.Write("app/webcondenser.json", "{ \"engines\": { \"esbuild\": \"0.28.1\" } }");
 
         EngineLocation fromPackage = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);

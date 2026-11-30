@@ -120,7 +120,7 @@ public class ProjectSettingsTests
         temp.Write("solution/packages/WebCondenser.Build.1.4.0/tools/engines.json", @"{ ""esbuild"": ""0.28.2"" }");
         temp.Write("solution/app/packages.config", @"<packages><package id=""WebCondenser.Build"" version=""1.4.0"" /></packages>");
         temp.Write("solution/app/webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.28.2"" } }");
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
         EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
 

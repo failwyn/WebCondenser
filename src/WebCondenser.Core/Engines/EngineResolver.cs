@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,10 @@ public sealed class EngineResolver
     private const string NpmRegistry = "https://registry.npmjs.org";
     private const long MaxDownloadBytes = 64L * 1024 * 1024;
     private const long MaxEngineBytes = 256L * 1024 * 1024;
+    private const string RecordFileName = "webcondenser-engine.json";
+
+    private static readonly ConcurrentDictionary<string, KeyValuePair<string, string>> Hashed =
+        new ConcurrentDictionary<string, KeyValuePair<string, string>>(StringComparer.OrdinalIgnoreCase);
 
     private readonly EngineResolverOptions _options;
     private readonly EngineManifest _manifest;
@@ -127,6 +132,7 @@ public sealed class EngineResolver
         string folder = Path.Combine(_cacheDirectory, EngineManifest.DirectoryName(kind), version, rid);
         if (EngineManifest.IsComplete(kind, folder))
         {
+            CheckFiles(kind, folder, version, rid, FromCache(folder));
             return new EngineLocation(kind, Path.Combine(folder, EngineManifest.ExecutablePath(kind)), version, EngineSource.Cache);
         }
 
@@ -164,6 +170,12 @@ public sealed class EngineResolver
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
                 File.Copy(file, copy, overwrite: true);
             }
+        }
+
+        string record = Path.Combine(source, RecordFileName);
+        if (File.Exists(record))
+        {
+            File.Copy(record, Path.Combine(target, RecordFileName), overwrite: true);
         }
 
         BuildPackage.WriteEngineVersion(tools, kind, installed.Version!);
@@ -230,6 +242,7 @@ public sealed class EngineResolver
                         string folder = Path.Combine(package.ToolsDirectory, name, rid);
                         if (EngineManifest.IsComplete(kind, folder))
                         {
+                            CheckFiles(kind, folder, packageVersion, rid, $"Restore the {NuGetPackageProbe.PackageId} package again.");
                             return new EngineLocation(kind, Path.Combine(folder, executable), packageVersion, EngineSource.NuGetPackage);
                         }
                     }
@@ -248,6 +261,7 @@ public sealed class EngineResolver
             string folder = Path.Combine(_cacheDirectory, name, version, rid);
             if (EngineManifest.IsComplete(kind, folder))
             {
+                CheckFiles(kind, folder, version, rid, FromCache(folder));
                 return new EngineLocation(kind, Path.Combine(folder, executable), version, EngineSource.Cache);
             }
         }
@@ -273,6 +287,7 @@ public sealed class EngineResolver
                 string folder = Path.Combine(_options.EmbeddedDirectory!, name, rid);
                 if (EngineManifest.IsComplete(kind, folder))
                 {
+                    CheckFiles(kind, folder, null, rid, "Install the extension again.");
                     if (downloadError != null)
                     {
                         _options.Log?.Invoke(downloadError.Message);
@@ -389,6 +404,85 @@ public sealed class EngineResolver
         return http;
     }
 
+    private static string FromCache(string folder) => $"Delete the folder '{folder}' and it is fetched again.";
+
+    // Fails when a file of the engine is not the one this release knows, or the one noted when it was downloaded.
+    private void CheckFiles(EngineKind kind, string folder, string? version, string rid, string remedy)
+    {
+        if (!_options.VerifyFiles)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<string, string>? expected = version == null ? null : _manifest.Find(kind, version, rid)?.Files;
+        if (expected == null || expected.Count == 0)
+        {
+            expected = ReadRecord(folder);
+        }
+
+        if (expected == null)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<string, string> file in expected)
+        {
+            string path = Path.Combine(folder, file.Key.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path) || !string.Equals(HashOf(path), file.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                string name = EngineManifest.DirectoryName(kind) + (version == null ? string.Empty : " " + version);
+                throw new EngineResolutionException($"{name} was not run: '{path}' is not the file that was published. {remedy}") { FileMismatch = true };
+            }
+        }
+    }
+
+    // The hashes noted beside an engine when it was downloaded; null when there are none.
+    private static IReadOnlyDictionary<string, string>? ReadRecord(string folder)
+    {
+        string file = Path.Combine(folder, RecordFileName);
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        try
+        {
+            Dictionary<string, object?>? files = Json.Parse(File.ReadAllText(file)).AsObject()?.Get("files").AsObject();
+            return files?.Where(p => p.Value is string).ToDictionary(p => p.Key, p => (string)p.Value!, StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is FormatException)
+        {
+            return null;
+        }
+    }
+
+    // SHA-256 of a file, worked out again only when its size or time has changed.
+    private static string HashOf(string path)
+    {
+        var info = new FileInfo(path);
+        string state = info.Length + "|" + info.LastWriteTimeUtc.Ticks;
+        if (Hashed.TryGetValue(path, out KeyValuePair<string, string> known) && known.Key == state)
+        {
+            return known.Value;
+        }
+
+        string hash;
+        using (SHA256 sha = SHA256.Create())
+        using (FileStream stream = File.OpenRead(path))
+        {
+            hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
+        }
+
+        Hashed[path] = new KeyValuePair<string, string>(state, hash);
+        return hash;
+    }
+
+    private static string Hex(byte[] content)
+    {
+        using SHA256 sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(content)).Replace("-", string.Empty).ToLowerInvariant();
+    }
+
     private void CheckSettings()
     {
         if (_options.SettingsProblem != null)
@@ -497,6 +591,10 @@ public sealed class EngineResolver
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, file.Value);
         }
+
+        // Noted now, while the download is known to be genuine, and checked each time the engine is used.
+        IEnumerable<string> hashes = EngineManifest.RequiredFiles(kind).Where(files.ContainsKey).Select(f => Json.Quote(f) + ": " + Json.Quote(Hex(files[f])));
+        File.WriteAllText(Path.Combine(staging, RecordFileName), "{ \"version\": " + Json.Quote(version) + ", \"files\": { " + string.Join(", ", hashes) + " } }" + Environment.NewLine);
 
         try
         {
