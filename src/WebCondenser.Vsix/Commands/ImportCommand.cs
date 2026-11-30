@@ -23,7 +23,7 @@ internal sealed class ImportCommand : ProjectCommand
     public override CommandConfiguration CommandConfiguration => new("Import into webcondenser.json")
     {
         TooltipText = "Move this file into webcondenser.json and rename it to .bak; compilerconfig.json takes its .defaults file along",
-        EnabledWhen = ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, @"^(bundleconfig|compilerconfig)\.json(\.defaults)?$"),
+        VisibleWhen = ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, @"^(bundleconfig|compilerconfig)\.json(\.defaults)?$"),
     };
 
     protected override async Task RunAsync(string target, CancellationToken cancellationToken)

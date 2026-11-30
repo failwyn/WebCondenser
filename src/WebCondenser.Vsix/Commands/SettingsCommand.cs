@@ -31,7 +31,6 @@ internal sealed class SettingsCommand : Command
     public override CommandConfiguration CommandConfiguration => new("WebCondenser Settings...")
     {
         TooltipText = "Choose where engines are downloaded from and which versions a project uses",
-        Placements = new[] { CommandPlacement.KnownPlacements.ExtensionsMenu },
     };
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
