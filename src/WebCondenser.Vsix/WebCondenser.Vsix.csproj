@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WebCondenser.Vsix.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="..\..\LICENSE.txt" Link="LICENSE.txt" IncludeInVSIX="true" />
   </ItemGroup>
 

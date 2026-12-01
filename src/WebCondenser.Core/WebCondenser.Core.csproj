@@ -11,6 +11,7 @@
     <InternalsVisibleTo Include="WebCondenser.Core.Tests" />
     <InternalsVisibleTo Include="WebCondenser.Cli.Tests" />
     <InternalsVisibleTo Include="WebCondenser.Build.Tests" />
+    <InternalsVisibleTo Include="WebCondenser.Vsix.Tests" />
   </ItemGroup>
 
 </Project>

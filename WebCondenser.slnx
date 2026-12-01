@@ -9,5 +9,6 @@
     <Project Path="test/WebCondenser.Build.Tests/WebCondenser.Build.Tests.csproj" />
     <Project Path="test/WebCondenser.Cli.Tests/WebCondenser.Cli.Tests.csproj" />
     <Project Path="test/WebCondenser.Core.Tests/WebCondenser.Core.Tests.csproj" />
+    <Project Path="test/WebCondenser.Vsix.Tests/WebCondenser.Vsix.Tests.csproj" />
   </Folder>
 </Solution>
