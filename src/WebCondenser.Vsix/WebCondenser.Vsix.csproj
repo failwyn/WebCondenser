@@ -12,6 +12,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="17.14.40608" />
     <PackageReference Include="Microsoft.VisualStudio.Extensibility.Build" Version="17.14.40608" />
+    <!-- Lifts the SDK's MessagePack to a patched release. -->
+    <PackageReference Include="MessagePack" Version="2.5.305" />
   </ItemGroup>
 
   <ItemGroup>
