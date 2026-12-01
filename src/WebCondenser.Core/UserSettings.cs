@@ -26,6 +26,9 @@ public sealed class UserSettings
     // Never download an engine.
     public bool Offline { get; set; }
 
+    // Folders outside a solution that the extension may write a project's outputs to.
+    public List<string> OutputFolders { get; } = new List<string>();
+
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
     public bool HasErrors => _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
@@ -75,6 +78,16 @@ public sealed class UserSettings
             {
                 settings.Error(file, "'offline' must be true or false.");
             }
+
+            object? folders = root.Get("outputFolders");
+            if (folders is List<object?> list && list.All(f => f is string))
+            {
+                settings.OutputFolders.AddRange(list.Cast<string>().Select(f => f.Trim()).Where(f => f.Length > 0));
+            }
+            else if (folders != null)
+            {
+                settings.Error(file, "'outputFolders' must be a list of folders.");
+            }
         }
         catch (JsonParseException ex)
         {
@@ -109,6 +122,11 @@ public sealed class UserSettings
         }
 
         string newline = Environment.NewLine;
+        if (OutputFolders.Count > 0)
+        {
+            members.Add("  \"outputFolders\": [" + newline + string.Join("," + newline, OutputFolders.Select(f => "    " + Json.Quote(f))) + newline + "  ]");
+        }
+
         string body = members.Count == 0 ? string.Empty : string.Join("," + newline, members) + newline;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         File.WriteAllText(file, "{" + newline + body + "}" + newline, new UTF8Encoding(false));

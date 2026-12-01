@@ -28,6 +28,9 @@ public sealed class BundleProcessorOptions
 
     // Where intermediate files go. Defaults to the user's temp folder.
     public string? TempDirectory { get; set; }
+
+    // Asked about a bundle's output file before anything is written; false leaves the bundle unmade.
+    public Func<string, bool>? AllowOutput { get; set; }
 }
 
 public sealed class ConfigProcessResult
@@ -172,6 +175,12 @@ public sealed class BundleProcessor
         if (kind == AssetKind.Html)
         {
             result.Add(Warning(bundle, DiagnosticCodes.HtmlNotSupported, "HTML bundling and minification are not supported; this entry was skipped."));
+            return;
+        }
+
+        if (_options.AllowOutput != null && !_options.AllowOutput(bundle.OutputFile))
+        {
+            result.Add(OutputWriter.NotAllowed(bundle.OutputFileName, bundle.OutputFile, bundle.ConfigFile));
             return;
         }
 

@@ -313,7 +313,9 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
         try
         {
-            new UserSettings { MirrorUrl = mirror, CacheDirectory = cache, Offline = Offline }.Save();
+            var user = new UserSettings { MirrorUrl = mirror, CacheDirectory = cache, Offline = Offline };
+            user.OutputFolders.AddRange(UserSettings.Load().OutputFolders);
+            user.Save();
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {

@@ -23,6 +23,13 @@ internal static class OutputWriter
         return bytes;
     }
 
+    public static Diagnostic NotAllowed(string output, string file, string configFile) =>
+        new Diagnostic(
+            DiagnosticSeverity.Error,
+            DiagnosticCodes.OutputNotAllowed,
+            $"{output}: '{file}' is in a folder this project may not write to, so it was left alone.",
+            configFile);
+
     // Writes only when the content differs. Returns true when the file changed.
     public static bool Write(string file, byte[] content, bool touchWhenUnchanged)
     {

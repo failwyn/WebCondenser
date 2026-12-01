@@ -42,6 +42,9 @@ public sealed class ProjectProcessorOptions
     // Where intermediate files go. Defaults to the user's temp folder.
     public string? TempDirectory { get; set; }
 
+    // Asked about each entry's output file before anything is written; false leaves the entry unbuilt. Null allows every file.
+    public Func<string, bool>? AllowOutput { get; set; }
+
     // Called as each compile entry finishes.
     public Action<CompileResult>? Compiled { get; set; }
 
@@ -105,6 +108,7 @@ public sealed class ProjectProcessor
             DefaultTarget = _options.DefaultTarget,
             Force = _options.Force,
             TempDirectory = _options.TempDirectory,
+            AllowOutput = _options.AllowOutput,
         });
         _bundler = new BundleProcessor(new BundleProcessorOptions
         {
@@ -114,6 +118,7 @@ public sealed class ProjectProcessor
             Force = _options.Force,
             ReportEngineWarnings = _options.ReportEngineWarnings,
             TempDirectory = _options.TempDirectory,
+            AllowOutput = _options.AllowOutput,
         });
     }
 
@@ -200,8 +205,8 @@ public sealed class ProjectProcessor
         return new ProjectResult(work.Diagnostics, compiled, bundled);
     }
 
-    // Deletes the generated files, never a source file.
-    public static CleanResult Clean(string path)
+    // Deletes the generated files, never a source file. allowOutput is asked as in a build.
+    public static CleanResult Clean(string path, Func<string, bool>? allowOutput = null)
     {
         Work work = Work.Load(path);
         var deleted = new List<string>();
@@ -209,11 +214,23 @@ public sealed class ProjectProcessor
 
         foreach (Bundle bundle in work.Bundles)
         {
+            if (allowOutput != null && bundle.Kind != AssetKind.Html && !allowOutput(bundle.OutputFile))
+            {
+                diagnostics.Add(OutputWriter.NotAllowed(bundle.OutputFileName, bundle.OutputFile, bundle.ConfigFile));
+                continue;
+            }
+
             Delete(() => BundleProcessor.Clean(bundle, diagnostics), bundle.OutputFileName, bundle.ConfigFile, deleted, diagnostics);
         }
 
         foreach (CompileEntry entry in work.Entries)
         {
+            if (allowOutput != null && entry.IsSass && !allowOutput(entry.OutputPath))
+            {
+                diagnostics.Add(OutputWriter.NotAllowed(entry.OutputFile, entry.OutputPath, entry.ConfigFile));
+                continue;
+            }
+
             Delete(() => CompileProcessor.Clean(entry), entry.OutputFile, entry.ConfigFile, deleted, diagnostics);
         }
 

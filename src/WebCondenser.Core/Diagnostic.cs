@@ -94,4 +94,5 @@ public static class DiagnosticCodes
     public const string EngineChanged = "WC2007";
 
     public const string WriteFailed = "WC3001";
+    public const string OutputNotAllowed = "WC3002";
 }

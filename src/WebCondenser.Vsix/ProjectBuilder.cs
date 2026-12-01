@@ -16,11 +16,13 @@ internal sealed class ProjectBuilder
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
     private readonly EngineProvider _engines;
+    private readonly OutputGuard _guard;
     private readonly OutputLog _log;
 
-    public ProjectBuilder(EngineProvider engines, OutputLog log)
+    public ProjectBuilder(EngineProvider engines, OutputGuard guard, OutputLog log)
     {
         _engines = engines;
+        _guard = guard;
         _log = log;
     }
 
@@ -54,7 +56,8 @@ internal sealed class ProjectBuilder
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            CleanResult result = await Task.Run(() => ProjectProcessor.Clean(path), cancellationToken).ConfigureAwait(false);
+            Func<string, bool> allowed = await _guard.ForAsync(path, directory, ask: false, cancellationToken).ConfigureAwait(false);
+            CleanResult result = await Task.Run(() => ProjectProcessor.Clean(path, allowed), cancellationToken).ConfigureAwait(false);
             string name = Path.GetFileName(directory);
             foreach (string file in result.DeletedFiles)
             {
@@ -98,6 +101,7 @@ internal sealed class ProjectBuilder
             Force = force,
             Compiled = r => written += Report(name, "compiled", r.Entry.OutputFile, r.Success, r.WrittenFiles.Count, r.Diagnostics),
             Bundled = r => written += Report(name, "bundled", r.Bundle.OutputFileName, r.Success, r.WrittenFiles.Count, r.Diagnostics),
+            AllowOutput = await _guard.ForAsync(path, directory, ask: true, cancellationToken).ConfigureAwait(false),
         };
 
         foreach (EngineKind kind in ProjectProcessor.RequiredEngines(path))

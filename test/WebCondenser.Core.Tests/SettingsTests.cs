@@ -54,11 +54,31 @@ public class SettingsTests
     }
 
     [TestMethod]
+    public void Approved_output_folders_are_saved_and_read_back()
+    {
+        using var temp = new TempDir();
+        string file = temp.File("settings.json");
+        var settings = new UserSettings { Offline = true };
+        settings.OutputFolders.Add(@"D:\Sites\shared\wwwroot");
+        settings.OutputFolders.Add(@"E:\out ""quoted""");
+
+        settings.Save(file);
+        UserSettings read = UserSettings.Load(file);
+
+        Assert.IsFalse(read.HasErrors);
+        Assert.IsTrue(read.Offline);
+        CollectionAssert.AreEqual(new[] { @"D:\Sites\shared\wwwroot", @"E:\out ""quoted""" }, read.OutputFolders);
+        Assert.IsEmpty(UserSettings.Load(temp.File("missing.json")).OutputFolders);
+    }
+
+    [TestMethod]
     [DataRow("{")]
     [DataRow("[]")]
     [DataRow("{ \"offline\": \"yes\" }")]
     [DataRow("{ \"engineMirror\": \"ftp://mirror.example\" }")]
     [DataRow("{ \"engineCache\": 5 }")]
+    [DataRow("{ \"outputFolders\": \"D:\\\\out\" }")]
+    [DataRow("{ \"outputFolders\": [ 5 ] }")]
     public async Task A_broken_user_settings_file_is_an_error_and_stops_engine_resolution(string content)
     {
         using var temp = new TempDir();

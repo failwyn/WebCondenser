@@ -31,6 +31,7 @@ internal sealed class WebCondenserExtension : Extension
         base.InitializeServices(serviceCollection);
         serviceCollection.AddSingleton<OutputLog>();
         serviceCollection.AddSingleton<EngineProvider>();
+        serviceCollection.AddSingleton<OutputGuard>();
         serviceCollection.AddSingleton<ProjectBuilder>();
         serviceCollection.AddSingleton<SolutionWatcher>();
         serviceCollection.AddSingleton<Settings.EngineVersions>();

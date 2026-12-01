@@ -138,6 +138,12 @@ A command-line option wins over an environment variable, which wins over the set
 
 For a machine without internet access, `webcondenser seed-engines` fills the cache ahead of time.
 
+## Files outside the solution
+
+A configuration file can name an output anywhere on the computer. The Visual Studio extension builds on every save, so it writes and cleans only inside the project's folder and its solution's. For any other folder it asks once. A yes is kept in `%LOCALAPPDATA%\WebCondenser\settings.json` under `outputFolders`, where it can be removed again; a no lasts until Visual Studio closes, and the entry is reported as an error and not written.
+
+The command-line tool and the build package write wherever the configuration says. Running a build already means trusting the project.
+
 ## Built with AI assistance
 
 WebCondenser is developed interactively with an AI coding assistant, Claude Code. The architecture, the design decisions and the scope come from its maintainer, drawing on experience maintaining the official continuations of Bundler & Minifier and Web Compiler. The assistant writes much of the code, tests and documentation within that design, in a back-and-forth of proposing, testing and correcting.

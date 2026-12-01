@@ -28,6 +28,9 @@ public sealed class CompileProcessorOptions
 
     // Where intermediate files go. Defaults to the user's temp folder.
     public string? TempDirectory { get; set; }
+
+    // Asked about an entry's output file before anything is written; false leaves the entry uncompiled.
+    public Func<string, bool>? AllowOutput { get; set; }
 }
 
 // Compiles a Sass entry to CSS and, when the entry asks for it, writes a minified copy.
@@ -49,6 +52,7 @@ public sealed class CompileProcessor
             DefaultTarget = _options.DefaultTarget,
             Force = _options.Force,
             TempDirectory = _options.TempDirectory,
+            AllowOutput = _options.AllowOutput,
         });
     }
 
@@ -106,6 +110,12 @@ public sealed class CompileProcessor
         if (!entry.IsSass)
         {
             result.Add(Warning(entry, DiagnosticCodes.CompilerNotSupported, $"only .scss and .sass files can be compiled; '{entry.InputFile}' was skipped."));
+            return;
+        }
+
+        if (_options.AllowOutput != null && !_options.AllowOutput(entry.OutputPath))
+        {
+            result.Add(OutputWriter.NotAllowed(entry.OutputFile, entry.OutputPath, entry.ConfigFile));
             return;
         }
 
