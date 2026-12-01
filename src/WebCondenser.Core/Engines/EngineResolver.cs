@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -368,7 +369,10 @@ public sealed class EngineResolver
             : $"Reference the {NuGetPackageProbe.PackageId} package in the project, or put the engine in '{expected}'.";
         throw new EngineResolutionException(
             $"{name} {version} was not found.{reason} {advice}",
-            (Exception?)downloadError ?? new FileNotFoundException(executable));
+            (Exception?)downloadError ?? new FileNotFoundException(executable))
+        {
+            NotPresent = downloadError == null,
+        };
     }
 
     private static string[] GetRuntimeIdentifiers()
@@ -459,7 +463,7 @@ public sealed class EngineResolver
     private HttpClient CreateClient(TimeSpan timeout)
     {
         HttpClient http = _options.HttpHandler != null ? new HttpClient(_options.HttpHandler, disposeHandler: false) : new HttpClient();
-        http.Timeout = timeout;
+        http.Timeout = _options.RequestTimeout ?? timeout;
         http.DefaultRequestHeaders.UserAgent.ParseAdd("WebCondenser");
         return http;
     }
@@ -566,17 +570,21 @@ public sealed class EngineResolver
                 byte[] body = await GetBytesAsync(http, url, cancellationToken).ConfigureAwait(false);
                 Dictionary<string, object?>? dist = Json.Parse(System.Text.Encoding.UTF8.GetString(body)).AsObject()?.Get("dist").AsObject();
                 string? integrity = dist?.GetString("integrity");
-                IEnumerable<KeyValuePair<string, string>> signatures = (dist?.Get("signatures").AsArray() ?? new List<object?>())
+                List<KeyValuePair<string, string>> signatures = (dist?.Get("signatures").AsArray() ?? new List<object?>())
                     .Select(s => s.AsObject())
                     .Where(s => s != null && s.GetString("keyid") != null && s.GetString("sig") != null)
-                    .Select(s => new KeyValuePair<string, string>(s!.GetString("keyid")!, s!.GetString("sig")!));
+                    .Select(s => new KeyValuePair<string, string>(s!.GetString("keyid")!, s!.GetString("sig")!))
+                    .ToList();
 
                 if (integrity == null || !integrity.StartsWith("sha512-", StringComparison.Ordinal))
                 {
                     throw new EngineResolutionException($"{url.Host} returned no usable hash for {package} {version}.");
                 }
 
-                if (!NpmSignature.Verify(package, version, integrity, signatures))
+                DateTime? published = NpmSignature.NeedsPublishTime(signatures)
+                    ? await GetPublishTimeAsync(http, registry, package, version, cancellationToken).ConfigureAwait(false)
+                    : null;
+                if (!NpmSignature.Verify(package, version, integrity, signatures, published))
                 {
                     throw new EngineResolutionException($"{package} {version} from {url.Host} carries no valid npm registry signature.");
                 }
@@ -594,6 +602,17 @@ public sealed class EngineResolver
             ?? new EngineResolutionException($"{package} {version} could not be verified: {last?.Message}", last ?? new IOException());
     }
 
+    // When the registry says a version was published; null when it does not say.
+    private static async Task<DateTime?> GetPublishTimeAsync(HttpClient http, string registry, string package, string version, CancellationToken cancellationToken)
+    {
+        var url = new Uri(registry + "/" + package.Replace("/", "%2F"));
+        byte[] body = await GetBytesAsync(http, url, cancellationToken).ConfigureAwait(false);
+        string? time = Json.Parse(System.Text.Encoding.UTF8.GetString(body)).AsObject()?.Get("time").AsObject()?.GetString(version);
+        return DateTime.TryParse(time, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime published)
+            ? published
+            : (DateTime?)null;
+    }
+
     private static Uri TarballUrl(string registry, string package, string version)
     {
         // npm serves @scope/name at <registry>/@scope/name/-/name-<version>.tgz.
@@ -603,31 +622,41 @@ public sealed class EngineResolver
 
     private static async Task<byte[]> GetBytesAsync(HttpClient http, Uri url, CancellationToken cancellationToken)
     {
-        using HttpResponseMessage response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        // The client's own timeout ends with the response headers; this one covers the body too.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(http.Timeout);
+        try
         {
-            throw new HttpRequestException($"{url.Host} responded {(int)response.StatusCode} for {url.AbsolutePath}.");
-        }
+            using HttpResponseMessage response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException($"{url.Host} responded {(int)response.StatusCode} for {url.AbsolutePath}.");
+            }
 
-        if (response.Content.Headers.ContentLength > MaxDownloadBytes)
-        {
-            throw new IOException("The download is larger than expected.");
-        }
-
-        using Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            buffer.Write(chunk, 0, read);
-            if (buffer.Length > MaxDownloadBytes)
+            if (response.Content.Headers.ContentLength > MaxDownloadBytes)
             {
                 throw new IOException("The download is larger than expected.");
             }
-        }
 
-        return buffer.ToArray();
+            using Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, limit.Token).ConfigureAwait(false)) > 0)
+            {
+                buffer.Write(chunk, 0, read);
+                if (buffer.Length > MaxDownloadBytes)
+                {
+                    throw new IOException("The download is larger than expected.");
+                }
+            }
+
+            return buffer.ToArray();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new IOException($"{url.Host} did not finish answering in time.");
+        }
     }
 
     private static bool MatchesIntegrity(byte[] data, string integrity)

@@ -14,7 +14,22 @@ internal static class NpmSignature
     {
         ["SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"] =
             "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY6Ya7W++7aUPzvMTrezH6Ycx3c+HOKYCcNGybJZSCJq/fd7Qa8uuAKtdIkUQtQiEKERhAmE5lMMJhP8OkDOa2g==",
+        ["SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"] =
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1Olb3zMAFFxXKHiIkQO5cJ3Yhl5i6UPp+IhuteBJbuHcA5UogKo0EWtlWwW6KSaKoTNEYL7JlCQiVnkhBktUgg==",
     };
+
+    // Keys the registry has retired; each still stands for the versions published before that day.
+    private static readonly Dictionary<string, DateTime> Retired = new Dictionary<string, DateTime>(StringComparer.Ordinal)
+    {
+        ["SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"] = new DateTime(2025, 1, 29, 0, 0, 0, DateTimeKind.Utc),
+    };
+
+    // True when only a retired key signed, so that the day the version was published decides.
+    public static bool NeedsPublishTime(IEnumerable<KeyValuePair<string, string>> signatures)
+    {
+        List<string> keys = signatures.Select(s => s.Key).Where(TrustedKeys.ContainsKey).ToList();
+        return keys.Count > 0 && keys.All(Retired.ContainsKey);
+    }
 
     // DER header of a P-256 SubjectPublicKeyInfo; the 64-byte point follows.
     private static readonly byte[] SpkiPrefix =
@@ -23,13 +38,18 @@ internal static class NpmSignature
         0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
     };
 
-    // signatures: pairs of key id and base64 DER signature, as found in "dist.signatures".
-    public static bool Verify(string package, string version, string integrity, IEnumerable<KeyValuePair<string, string>> signatures)
+    // signatures: pairs of key id and base64 DER signature, as found in "dist.signatures". published: when the registry says the version came out.
+    public static bool Verify(string package, string version, string integrity, IEnumerable<KeyValuePair<string, string>> signatures, DateTime? published = null)
     {
         byte[] message = Encoding.UTF8.GetBytes(package + "@" + version + ":" + integrity);
         foreach (KeyValuePair<string, string> signature in signatures)
         {
             if (!TrustedKeys.TryGetValue(signature.Key, out string? key))
+            {
+                continue;
+            }
+
+            if (Retired.TryGetValue(signature.Key, out DateTime retired) && (published == null || published.Value.ToUniversalTime() >= retired))
             {
                 continue;
             }

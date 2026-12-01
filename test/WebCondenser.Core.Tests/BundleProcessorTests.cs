@@ -173,6 +173,35 @@ public class BundleProcessorTests
     }
 
     [TestMethod]
+    public void A_file_removed_from_or_added_to_a_pattern_triggers_a_rebuild_whatever_its_date()
+    {
+        using var temp = new TempDir();
+        DateTime past = DateTime.UtcNow.AddMinutes(-10);
+        foreach (string name in new[] { "js/parts/a.js", "js/parts/old.js" })
+        {
+            File.SetLastWriteTimeUtc(temp.Write(name, "var " + Path.GetFileNameWithoutExtension(name) + "Marker = 1;\n"), past);
+        }
+
+        File.SetLastWriteTimeUtc(temp.Write("bundleconfig.json", "[]"), past);
+        Bundle bundle = NewBundle(temp, "out/all.min.js", new[] { "js/parts/*.js" });
+        NewProcessor().Process(bundle);
+        Assert.IsTrue(NewProcessor().Process(bundle).UpToDate);
+
+        File.Delete(temp.File("js/parts/old.js"));
+        BundleResult afterRemoval = NewProcessor().Process(bundle);
+
+        Assert.IsFalse(afterRemoval.UpToDate);
+        Assert.DoesNotContain("oldMarker", temp.Read("out/all.min.js"));
+
+        File.SetLastWriteTimeUtc(temp.Write("js/parts/plugin.js", "var pluginMarker = 1;\n"), new DateTime(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        BundleResult afterAddition = NewProcessor().Process(bundle);
+
+        Assert.IsFalse(afterAddition.UpToDate);
+        StringAssert.Contains(temp.Read("out/all.min.js"), "pluginMarker");
+        Assert.IsTrue(NewProcessor().Process(bundle).UpToDate);
+    }
+
+    [TestMethod]
     public void A_stylesheet_bundle_repoints_urls_and_keeps_one_charset()
     {
         using var temp = new TempDir();

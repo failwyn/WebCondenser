@@ -109,6 +109,54 @@ public class InputResolverTests
     }
 
     [TestMethod]
+    public void A_folder_does_not_contribute_the_bundles_own_outputs()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "a");
+        temp.Write("js/b.js", "b");
+        temp.Write("js/site.js", "what an earlier build joined");
+        temp.Write("js/site.min.js", "what an earlier build minified");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "js/site.js", "js"));
+
+        CollectionAssert.AreEqual(new[] { "js/a.js", "js/b.js" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
+    [DataRow("js/part?.js", "js/part1.js;js/part2.js")]
+    [DataRow("js/{part1,other}.js", "js/other.js;js/part1.js")]
+    [DataRow("js/part[12].js", "js/part1.js;js/part2.js")]
+    [DataRow("{js,lib}/**/*.js", "js/other.js;js/part1.js;js/part2.js;js/v1/deep.js;lib/x.js")]
+    [DataRow("js/v?/*.js", "js/v1/deep.js")]
+    public void A_pattern_needs_no_star(string pattern, string expected)
+    {
+        using var temp = new TempDir();
+        foreach (string file in new[] { "js/part1.js", "js/part2.js", "js/other.js", "js/v1/deep.js", "lib/x.js" })
+        {
+            temp.Write(file, "x");
+        }
+
+        var diagnostics = new List<Diagnostic>();
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", pattern), diagnostics);
+
+        CollectionAssert.AreEqual(expected.Split(';'), Names(temp, inputs.Files));
+        Assert.IsEmpty(diagnostics);
+    }
+
+    [TestMethod]
+    public void A_file_whose_name_holds_brackets_is_taken_as_named()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/[id].js", "x");
+        temp.Write("js/i.js", "x");
+        temp.Write("js/{a,b}/one.js", "x");
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/[id].js", "js/{a,b}"));
+
+        CollectionAssert.AreEqual(new[] { "js/[id].js", "js/{a,b}/one.js" }, Names(temp, inputs.Files));
+    }
+
+    [TestMethod]
     public void A_pattern_that_cannot_be_read_is_an_error_and_matches_nothing()
     {
         using var temp = new TempDir();

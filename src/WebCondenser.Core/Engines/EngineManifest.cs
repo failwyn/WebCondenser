@@ -69,7 +69,7 @@ internal sealed class EngineManifest
     });
 
     // Exact versions only; the value ends up in paths and URLs.
-    private static readonly Regex VersionPattern = new Regex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$", RegexOptions.CultureInvariant);
+    private static readonly Regex VersionPattern = new Regex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?\z", RegexOptions.CultureInvariant);
 
     private readonly List<EngineRelease> _releases;
 

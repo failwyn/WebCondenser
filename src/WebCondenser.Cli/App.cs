@@ -265,7 +265,7 @@ internal sealed class App
 
         // Lightning CSS is listed only for a project that uses it, or when asked about.
         bool prefixes = required.Contains(EngineKind.LightningCss) || command.Has("lightningcss-version") || command.Has("lightningcss-path");
-        bool changed = false;
+        bool failed = false;
         foreach (EngineKind kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
         {
             string note = required.Contains(kind) ? string.Empty : "  (not used by this project)";
@@ -274,9 +274,9 @@ internal sealed class App
                 EngineLocation engine = await resolver.ResolveAsync(kind, directory, command.Get(VersionOption(kind)), cancellationToken).ConfigureAwait(false);
                 _out.WriteLine($"{Name(kind),-12} {engine.Version ?? "-",-10} {Describe(engine.Source),-12} {engine.Path}{note}");
             }
-            catch (EngineResolutionException ex) when (ex.FileMismatch)
+            catch (EngineResolutionException ex) when (!ex.NotPresent)
             {
-                changed = true;
+                failed = true;
                 PrintEngineError(ex);
             }
             catch (EngineResolutionException)
@@ -287,7 +287,7 @@ internal sealed class App
         }
 
         _out.WriteLine("cache: " + resolver.CacheDirectory);
-        return changed ? Failed : Ok;
+        return failed ? Failed : Ok;
     }
 
     private async Task<int> SeedEnginesAsync(CommandLine command, CancellationToken cancellationToken)

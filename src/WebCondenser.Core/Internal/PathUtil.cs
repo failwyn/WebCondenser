@@ -17,11 +17,45 @@ internal static class PathUtil
 
     private static readonly char[] Separators = { '/', '\\' };
 
+    // False for a name no file can have on any system this runs on, pattern characters aside.
+    public static bool IsUsableName(string name)
+    {
+        foreach (char c in name)
+        {
+            if (c < ' ' || c == '"' || c == '<' || c == '>' || c == '|')
+            {
+                return false;
+            }
+        }
+
+        return name.Trim().Length > 0;
+    }
+
+    // The name with anything that would garble a message taken out.
+    public static string Printable(string name)
+    {
+        var sb = new StringBuilder(name.Length);
+        foreach (char c in name)
+        {
+            sb.Append(c < ' ' ? '?' : c);
+        }
+
+        return sb.ToString();
+    }
+
     // Config files use either slash; resolve against the config's folder.
     public static string Resolve(string baseDirectory, string relativePath)
     {
         string normalized = IsWindows ? relativePath : relativePath.Replace('\\', '/');
-        return Path.GetFullPath(Path.Combine(baseDirectory, normalized));
+        try
+        {
+            return Path.GetFullPath(Path.Combine(baseDirectory, normalized));
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException)
+        {
+            // A name from a config file that no path can have is a problem with that file, not with the program.
+            throw new IOException($"'{relativePath}' cannot be used as a path.", ex);
+        }
     }
 
     // Relative path with forward slashes, or null when the two paths share no root.

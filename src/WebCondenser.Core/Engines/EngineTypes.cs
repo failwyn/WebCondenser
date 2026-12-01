@@ -110,6 +110,9 @@ public sealed class EngineResolverOptions
 
     internal HttpMessageHandler? HttpHandler { get; set; }
 
+    // Tests shorten the wait for an answer that never comes.
+    internal TimeSpan? RequestTimeout { get; set; }
+
     // Set when the user's settings file cannot be used; resolving an engine then fails with it.
     internal string? SettingsProblem { get; set; }
 
@@ -180,4 +183,7 @@ public sealed class EngineResolutionException : Exception
 
     // True when the engine was found but one of its files is not the published one.
     public bool FileMismatch { get; internal set; }
+
+    // True when nothing is wrong except that the engine is not on this machine yet.
+    public bool NotPresent { get; internal set; }
 }

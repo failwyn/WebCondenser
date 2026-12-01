@@ -11,6 +11,7 @@ An output may be anywhere, such as in another project. The Visual Studio extensi
 - [Minify options](#minify-options)
 - [Compiling Sass](#compiling-sass)
 - [Lightning CSS](#lightning-css)
+- [Build package properties](#build-package-properties)
 
 ## The file at a glance
 
@@ -114,7 +115,7 @@ A bundle joins its input files in the order listed and minifies the result.
 
 A name counts as minified when it contains `.min.`. With `"gzip": true` in `minify`, a `.gz` copy is written beside the minified file, or beside the joined file when minification is off.
 
-A bundle is skipped when its outputs are newer than its inputs and the configuration file. When minification fails, the previous output is left in place.
+A bundle is skipped when its outputs are newer than its inputs and the configuration file, and it still takes the same files as when it was last made. When minification fails, the previous output is left in place.
 
 ### Input files
 
@@ -127,10 +128,13 @@ Each item of `inputFiles` is one of these:
 | A pattern | `wwwroot/js/**/*.js` | Every match, in alphabetical order. Patterns understand `*`, `**`, `?`, `[abc]` and `{a,b}`. Only files with the same extension as the first item of the list are taken. |
 | An exclusion | `!wwwroot/js/**/*.min.js` | Removes every match from the list, wherever the exclusion is written. |
 
-A file is taken once, at the first place it appears. The bundle's own output is never an input. A file that does not exist is skipped with a warning. A pattern that cannot be read, such as a range written backwards (`[z-a]`), is an error, and the bundle is not written.
+A file is taken once, at the first place it appears. The bundle's own output and its minified copy are never inputs, also when a folder or pattern would take them. A file that does not exist is skipped with a warning. A pattern that cannot be read, such as a range written backwards (`[z-a]`), is an error, and the bundle is not written.
+
+A file whose own name holds `[` or `{` is taken as that file when it exists, and as a pattern otherwise.
 
 ### Entries that are skipped
 
+- An entry with a name no file can have, such as one holding `<`, `>`, `|` or `"`, is an error and is skipped. The same goes for a compile entry.
 - An output ending in `.html` or `.htm` is skipped with a warning. HTML is not bundled or minified.
 - An output of any other type is joined but not minified, with a warning.
 - `ignoreAllErrors` is not supported. Errors in a script or stylesheet must be fixed before the bundle can be minified.
@@ -304,3 +308,19 @@ What to expect:
 - Anything Lightning CSS cannot read is reported as a warning with its line, and the rule it sits in can be left out.
 - A query it cannot read is an error and nothing is written.
 - Only compile entries can be prefixed. A bundle of plain `.css` files cannot.
+
+## Build package properties
+
+A project that references `WebCondenser.Build` can set these in its project file to change what happens on build:
+
+| Property | Value | Effect |
+|---|---|---|
+| `RunWebCondenser` | `false` | Turns the build and clean steps off. |
+| `WebCondenserTarget` | a target such as `es2020` | The esbuild target when neither a bundle nor `webcondenser.json` sets one. |
+| `WebCondenserForce` | `true` | Rebuilds even when the outputs are up to date. |
+| `WebCondenserOffline` | `true` | Never downloads an engine. |
+| `WebCondenserEngineWarnings` | `true` | Also reports esbuild warnings. |
+| `WebCondenserAllowUnlistedEngines` | `true` | Downloads a pinned engine version this package has no hash for. |
+| `WebCondenserPublishConfig` | `true` | Publishes `webcondenser.json` with the site. |
+| `WebCondenserContentOutputs` | `false` | Leaves files generated under `wwwroot` out of this build's content. |
+| `WebCondenserBuildDependsOn` | target names | Targets to run first, such as the ones that compile TypeScript. See [the README](README.md#typescript-and-other-steps-that-make-scripts). |

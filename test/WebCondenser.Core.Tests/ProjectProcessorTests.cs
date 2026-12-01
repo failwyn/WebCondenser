@@ -129,6 +129,29 @@ public class ProjectProcessorTests
     }
 
     [TestMethod]
+    [TestCategory("Integration")]
+    public void A_warning_in_the_settings_is_reported_once_however_many_stylesheets_are_minified()
+    {
+        using var temp = new TempDir();
+        temp.Write("scss/a.scss", ".a { color: #336699; }\n");
+        temp.Write("scss/b.scss", ".b { color: #996633; }\n");
+        temp.Write("webcondenser.json", @"{
+  ""engines"": { ""esbuld"": ""0.28.2"" },
+  ""compile"": [
+    { ""inputFile"": ""scss/a.scss"", ""outputFile"": ""css/a.css"" },
+    { ""inputFile"": ""scss/b.scss"", ""outputFile"": ""css/b.css"" }
+  ]
+}");
+
+        ProjectResult result = NewProcessor().Process(temp.Path);
+
+        Assert.IsTrue(result.Success);
+        Assert.IsTrue(temp.Exists("css/a.min.css"));
+        Assert.IsTrue(temp.Exists("css/b.min.css"));
+        Assert.AreEqual(1, result.AllDiagnostics.Count(d => d.Message.Contains("esbuld")));
+    }
+
+    [TestMethod]
     public void A_broken_settings_file_stops_the_run()
     {
         using TempDir temp = NewProject();

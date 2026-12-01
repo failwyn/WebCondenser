@@ -78,6 +78,38 @@ public class ConfigTests
     }
 
     [TestMethod]
+    [DataRow(@"{ ""outputFileName"": ""out/si|te.js"", ""inputFiles"": [""a.js""] }")]
+    [DataRow(@"{ ""outputFileName"": ""out/site.js"", ""inputFiles"": [""a.js"", ""b<1>.js""] }")]
+    [DataRow("{ \"outputFileName\": \"out/si\\u0000te.js\", \"inputFiles\": [\"a.js\"] }")]
+    public void A_name_no_file_can_have_is_an_error_and_the_rest_load(string bad)
+    {
+        BundleConfigResult result = BundleConfig.Parse("[" + bad + @", { ""outputFileName"": ""ok.js"", ""inputFiles"": [""js/*.js"", ""!js/[ab]?.js""] }]", ConfigPath);
+
+        Assert.AreEqual("ok.js", result.Bundles.Single().OutputFileName);
+        Diagnostic error = result.Diagnostics.Single();
+        Assert.AreEqual(DiagnosticCodes.BundleInvalid, error.Code);
+        StringAssert.Contains(error.Message, "Bundle 1:");
+        StringAssert.Contains(error.Message, "cannot be used as a file name");
+        Assert.IsFalse(error.Message.Any(c => c < ' '), "nothing in the message that would garble it");
+    }
+
+    [TestMethod]
+    public void A_path_that_cannot_be_formed_is_a_failed_bundle_and_not_a_crash()
+    {
+        using var temp = new TempDir();
+        temp.Write("a.js", "var a;");
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""out/si?te.js"", ""inputFiles"": [ ""a.js"" ], ""minify"": { ""enabled"": false } } ]");
+
+        ProjectResult result = new ProjectProcessor().Process(temp.Path);
+        CleanResult cleaned = ProjectProcessor.Clean(temp.Path);
+
+        Assert.IsFalse(result.Success);
+        Assert.AreEqual(DiagnosticCodes.WriteFailed, result.AllDiagnostics.Single(d => d.Severity == DiagnosticSeverity.Error).Code);
+        Assert.IsEmpty(cleaned.DeletedFiles);
+        Assert.IsNotNull(ProjectProcessor.Outputs(temp.Path));
+    }
+
+    [TestMethod]
     public void Broken_json_is_reported_with_its_position()
     {
         BundleConfigResult result = BundleConfig.Parse("[\n  { \"outputFileName\": }\n]", ConfigPath);

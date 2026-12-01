@@ -89,8 +89,7 @@ public sealed class CleanResult
     public bool Success => !Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 }
 
-// Builds a project: compiles its stylesheets first, then makes its bundles.
-// A path is either the project folder or one config file, which limits the work to that file.
+// Builds a project folder, or only what one of its config files lists: stylesheets first, then bundles.
 public sealed class ProjectProcessor
 {
     private readonly ProjectProcessorOptions _options;
@@ -155,22 +154,27 @@ public sealed class ProjectProcessor
     {
         Work work = Work.Load(path);
         var files = new HashSet<string>(PathUtil.PathComparer);
-        foreach (CompileEntry entry in work.Entries.Where(e => e.IsSass))
+        // An entry whose paths cannot be formed writes nothing.
+        foreach (CompileEntry entry in work.Entries)
         {
-            files.Add(entry.OutputPath);
-            if (entry.MinifiesOutput)
+            try
             {
-                string min = Bundle.GetMinFileName(entry.OutputPath);
-                files.UnionWith(new[] { min, min + ".map", min + ".gz" });
+                files.UnionWith(CompileProcessor.GeneratedFiles(entry));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
             }
         }
 
-        foreach (Bundle bundle in work.Bundles.Where(b => b.Kind != AssetKind.Html))
+        foreach (Bundle bundle in work.Bundles)
         {
-            // A file can be minified in place, which makes the bundle's "output" one of its sources.
-            IReadOnlyList<string> inputs = InputResolver.Resolve(bundle).Files;
-            string[] written = { bundle.OutputFile, bundle.OutputFile + ".gz", bundle.MinFile, bundle.MinFile + ".map", bundle.MinFile + ".gz" };
-            files.UnionWith(written.Where(f => !inputs.Contains(f, PathUtil.PathComparer)));
+            try
+            {
+                files.UnionWith(BundleProcessor.GeneratedFiles(bundle, InputResolver.Resolve(bundle).Files));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+            }
         }
 
         return files;

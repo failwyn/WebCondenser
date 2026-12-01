@@ -56,10 +56,12 @@ public sealed class BundleProcessor
     private const string CharsetRule = "@charset \"UTF-8\";";
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
     private readonly BundleProcessorOptions _options;
+    private readonly InputMemory _inputs;
 
     public BundleProcessor(BundleProcessorOptions? options = null)
     {
         _options = options ?? new BundleProcessorOptions();
+        _inputs = new InputMemory(_options.TempDirectory);
     }
 
     // Processes every bundle of a project folder.
@@ -122,6 +124,41 @@ public sealed class BundleProcessor
         return result;
     }
 
+    // The files a build of the bundle writes with these inputs; never one of the inputs.
+    internal static IReadOnlyList<string> GeneratedFiles(Bundle bundle, IReadOnlyList<string> inputs)
+    {
+        var files = new List<string>();
+        AssetKind kind = bundle.Kind;
+        if (kind == AssetKind.Html)
+        {
+            return files;
+        }
+
+        bool minify = bundle.Minify.Enabled && kind != AssetKind.Unknown;
+        string output = bundle.OutputFile;
+        bool inPlace = inputs.Count == 1 && string.Equals(inputs[0], output, PathUtil.PathComparison);
+        if (!inPlace && (!minify || !bundle.OutputIsMinFile))
+        {
+            files.Add(output);
+        }
+
+        if (minify)
+        {
+            files.Add(bundle.MinFile);
+            if (bundle.SourceMap)
+            {
+                files.Add(bundle.MinFile + ".map");
+            }
+        }
+
+        if (bundle.Minify.Gzip)
+        {
+            files.Add((minify ? bundle.MinFile : output) + ".gz");
+        }
+
+        return files.Where(f => !inputs.Contains(f, PathUtil.PathComparer)).Distinct(PathUtil.PathComparer).ToList();
+    }
+
     // Deletes a bundle's generated files, never an input.
     public static IReadOnlyList<string> Clean(Bundle bundle) => Clean(bundle, null);
 
@@ -149,14 +186,9 @@ public sealed class BundleProcessor
             return deleted;
         }
 
-        string[] candidates =
+        foreach (string file in GeneratedFiles(bundle, inputs))
         {
-            bundle.OutputFile, bundle.OutputFile + ".gz", bundle.MinFile, bundle.MinFile + ".map", bundle.MinFile + ".gz",
-        };
-
-        foreach (string file in candidates.Distinct(PathUtil.PathComparer))
-        {
-            if (inputs.Contains(file, PathUtil.PathComparer) || !File.Exists(file))
+            if (!File.Exists(file))
             {
                 continue;
             }
@@ -252,7 +284,7 @@ public sealed class BundleProcessor
         string minFile = bundle.MinFile;
         string mapFile = minFile + ".map";
 
-        if (!_options.Force && IsUpToDate(bundle, settings, inputs, minFile, mapFile))
+        if (!_options.Force && IsUpToDate(bundle, settings, inputs, minFile, mapFile) && _inputs.Matches(minFile, inputs))
         {
             result.UpToDate = true;
             return;
@@ -322,6 +354,7 @@ public sealed class BundleProcessor
 
             string content = Join(bundle, inputs, run.Parts, minFile, out SourceMap? map);
             Write(minFile, Encode(bundle, content), result, touchWhenUnchanged: true);
+            _inputs.Remember(minFile, inputs);
             if (map != null)
             {
                 string json = map.ToJson(Path.GetDirectoryName(mapFile)!, Path.GetFileName(minFile), bundle.SourceMapRootPath);

@@ -54,6 +54,64 @@ public class EngineTests
         Assert.IsFalse(NpmSignature.Verify("@esbuild/win32-arm64", RealVersion, RealIntegrity, Signatures(RealKeyId, RealSignature)));
     }
 
+    // Published by registry.npmjs.org for @esbuild/win32-x64 0.21.5, on 2024-06-09, with the key it retired on 2025-01-29.
+    private const string OlderVersion = "0.21.5";
+    private const string OlderIntegrity = "sha512-tQd/1efJuzPC6rCFwEvLtci/xNFcTZknmXs98FYDfGE4wP9ClFV98nyKrzJKVPMhdDnjzLhdUyMX4PsQAPjwIw==";
+    private const string RetiredKeyId = "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA";
+    private const string OlderSignature = "MEUCIGzbo9qCJMyjtNOa7usL73UQNWJjnXxdy/iCPWn8KMZWAiEAuJ1dlQCAeKYk98ablrtmKpm8CBezvhzXWRaQKif5crM=";
+
+    [TestMethod]
+    public void A_retired_key_stands_only_for_versions_published_before_it_was_retired()
+    {
+        KeyValuePair<string, string>[] signed = Signatures(RetiredKeyId, OlderSignature);
+        var before = new DateTime(2024, 6, 9, 21, 16, 43, DateTimeKind.Utc);
+        var after = new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.IsTrue(NpmSignature.NeedsPublishTime(signed));
+        Assert.IsFalse(NpmSignature.NeedsPublishTime(Signatures(RealKeyId, RealSignature)));
+        Assert.IsFalse(NpmSignature.NeedsPublishTime(Signatures("SHA256:someone-else", OlderSignature)));
+        Assert.IsTrue(NpmSignature.Verify(RealPackage, OlderVersion, OlderIntegrity, signed, before));
+        Assert.IsFalse(NpmSignature.Verify(RealPackage, OlderVersion, OlderIntegrity, signed, after));
+        Assert.IsFalse(NpmSignature.Verify(RealPackage, OlderVersion, OlderIntegrity, signed), "no date, no trust");
+        Assert.IsFalse(NpmSignature.Verify(RealPackage, "0.21.4", OlderIntegrity, signed, before));
+    }
+
+    [TestMethod]
+    [DataRow("2024-06-09T21:16:43.000Z", true)]
+    [DataRow("2025-06-09T21:16:43.000Z", false)]
+    [DataRow(null, false)]
+    public async Task An_older_version_is_offered_when_the_registry_dates_it_before_the_key_was_retired(string? published, bool offered)
+    {
+        if (Rid != "win-x64")
+        {
+            Assert.Inconclusive("The recorded signature is for the x64 package.");
+        }
+
+        using var temp = new TempDir();
+        string version = "{ \"dist\": { \"integrity\": \"" + OlderIntegrity + "\", \"signatures\": [ { \"keyid\": \"" + RetiredKeyId + "\", \"sig\": \"" + OlderSignature + "\" } ] } }";
+        string package = published == null ? "{ \"name\": \"" + RealPackage + "\" }" : "{ \"time\": { \"" + OlderVersion + "\": \"" + published + "\" } }";
+        bool asked = false;
+        var options = new EngineResolverOptions
+        {
+            CacheDirectory = temp.File("cache"),
+            HttpHandler = new FakeHttpHandler(uri =>
+                uri.AbsolutePath.EndsWith(".tgz", StringComparison.Ordinal) ? FakeHttpHandler.Bytes(TarBuilder.Create(("package/esbuild.exe", FakeExecutable)))
+                : uri.AbsolutePath.EndsWith("/" + OlderVersion, StringComparison.Ordinal) ? FakeHttpHandler.Bytes(Encoding.UTF8.GetBytes(version))
+                : FakeHttpHandler.Bytes(Encoding.UTF8.GetBytes(package))),
+            ConfirmDownload = (_, _) =>
+            {
+                asked = true;
+                return Task.FromResult(false);
+            },
+        };
+
+        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+            () => new EngineResolver(options, new EngineManifest(new EngineRelease[0])).ResolveAsync(EngineKind.Esbuild, requestedVersion: OlderVersion));
+
+        Assert.AreEqual(offered, asked);
+        StringAssert.Contains(error.Message, offered ? "was not approved" : "no valid npm registry signature");
+    }
+
     [TestMethod]
     public void Unknown_keys_and_garbage_signatures_are_rejected()
     {
@@ -170,6 +228,80 @@ public class EngineTests
     }
 
     [TestMethod]
+    public async Task A_download_that_stops_after_its_headers_gives_up_and_the_next_source_is_tried()
+    {
+        using var temp = new TempDir();
+        byte[] tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
+        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball)) });
+        var hosts = new List<string>();
+        var handler = new FakeHttpHandler(uri =>
+        {
+            hosts.Add(uri.Host);
+            return uri.Host == "mirror.example"
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }
+                : FakeHttpHandler.Bytes(tarball);
+        });
+        var options = new EngineResolverOptions
+        {
+            CacheDirectory = temp.File("cache"),
+            MirrorUrl = "https://mirror.example/npm/",
+            HttpHandler = handler,
+            RequestTimeout = TimeSpan.FromMilliseconds(400),
+        };
+
+        EngineLocation location = await new EngineResolver(options, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
+
+        CollectionAssert.AreEqual(new[] { "mirror.example", "registry.npmjs.org" }, hosts);
+        Assert.AreEqual(EngineSource.Download, location.Source);
+
+        var onlyStalled = new EngineResolverOptions
+        {
+            CacheDirectory = temp.File("other-cache"),
+            HttpHandler = new FakeHttpHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }),
+            RequestTimeout = TimeSpan.FromMilliseconds(400),
+        };
+        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+            () => new EngineResolver(onlyStalled, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9"));
+        StringAssert.Contains(error.Message, "did not finish answering in time");
+    }
+
+    // A response body that never arrives.
+    private sealed class StalledStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, System.Threading.CancellationToken cancellationToken)
+        {
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count, default).GetAwaiter().GetResult();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [TestMethod]
     public async Task An_unknown_version_needs_a_valid_signature_and_consent()
     {
         using var temp = new TempDir();
@@ -240,8 +372,10 @@ public class EngineTests
     [DataRow("1.2.3/../../x")]
     [DataRow("latest")]
     [DataRow("1.2.3 --flag")]
+    [DataRow("1.2.3\n")]
     public async Task A_version_that_is_not_a_version_is_rejected(string version)
     {
+        Assert.IsFalse(ProjectSettings.IsValidTarget("es2020\n"), "a target is checked the same way");
         var options = new EngineResolverOptions { AllowDownload = false };
 
         await Assert.ThrowsExactlyAsync<EngineResolutionException>(

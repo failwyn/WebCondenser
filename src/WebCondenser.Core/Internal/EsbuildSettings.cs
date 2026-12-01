@@ -10,7 +10,7 @@ internal sealed class EsbuildSettings
     // esnext leaves the author's syntax as written; a lower target makes esbuild rewrite it.
     public const string DefaultTarget = "esnext";
 
-    private static readonly Regex TargetPattern = new Regex(@"^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*$", RegexOptions.CultureInvariant);
+    private static readonly Regex TargetPattern = new Regex(@"^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*\z", RegexOptions.CultureInvariant);
 
     public bool MinifyWhitespace { get; private set; } = true;
 

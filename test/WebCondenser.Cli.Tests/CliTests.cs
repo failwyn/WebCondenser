@@ -374,6 +374,21 @@ public class CliTests
     }
 
     [TestMethod]
+    public void Engines_fails_for_what_a_build_would_fail_on()
+    {
+        using TempDir temp = NewProject();
+
+        Outcome badPath = Run("engines", temp.Path, "--engine-cache", temp.File("cache"), "--esbuild-path", temp.File("missing/esbuild.exe"));
+        Outcome badVersion = Run("engines", temp.Path, "--engine-cache", temp.File("cache"), "--sass-version", "latest");
+
+        Assert.AreEqual(App.Failed, badPath.ExitCode, badPath.Out);
+        StringAssert.Contains(badPath.Error, "does not exist");
+        Assert.IsFalse(Regex.IsMatch(badPath.Out, @"esbuild\s+\S+\s+not present"), badPath.Out);
+        Assert.AreEqual(App.Failed, badVersion.ExitCode, badVersion.Out);
+        StringAssert.Contains(badVersion.Error, "'latest' is not a valid engine version");
+    }
+
+    [TestMethod]
     public void Engines_marks_the_ones_the_project_does_not_use()
     {
         using var temp = new TempDir();

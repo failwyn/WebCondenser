@@ -89,6 +89,48 @@ public class AllowedOutputTests
     }
 
     [TestMethod]
+    public void Clean_deletes_only_the_files_the_settings_produce()
+    {
+        using var temp = new TempDir();
+        temp.Write("lib/x.js", "var x = 1;\n");
+        temp.Write("lib/x.min.js", "an earlier build's output");
+        temp.Write("lib/x.min.js.map", "the vendor's own map, kept in the repository");
+        temp.Write("lib/x.min.js.gz", "someone else's file");
+        temp.Write("scss/site.scss", ".a { color: red; }\n");
+        temp.Write("css/site.css", "an earlier build's output");
+        temp.Write("css/site.min.css", "kept by hand");
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""lib/x.min.js"", ""inputFiles"": [ ""lib/x.js"" ] } ]");
+        temp.Write("compilerconfig.json", @"[ { ""inputFile"": ""scss/site.scss"", ""outputFile"": ""css/site.css"", ""minify"": { ""enabled"": false } } ]");
+
+        CleanResult result = ProjectProcessor.Clean(temp.Path);
+
+        CollectionAssert.AreEquivalent(new[] { temp.File("lib/x.min.js"), temp.File("css/site.css") }, result.DeletedFiles.ToArray());
+        Assert.IsTrue(temp.Exists("lib/x.min.js.map"));
+        Assert.IsTrue(temp.Exists("lib/x.min.js.gz"));
+        Assert.IsTrue(temp.Exists("css/site.min.css"));
+        Assert.IsTrue(temp.Exists("lib/x.js"));
+    }
+
+    [TestMethod]
+    public void Clean_takes_the_map_and_the_compressed_copy_when_the_bundle_asks_for_them()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/one.js", "var one = 1;\n");
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""out/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""sourceMap"": true, ""minify"": { ""gzip"": true } } ]");
+        foreach (string file in new[] { "out/all.js", "out/all.min.js", "out/all.min.js.map", "out/all.min.js.gz", "out/all.js.gz" })
+        {
+            temp.Write(file, "x");
+        }
+
+        CleanResult result = ProjectProcessor.Clean(temp.Path);
+
+        CollectionAssert.AreEquivalent(
+            new[] { "out/all.js", "out/all.min.js", "out/all.min.js.map", "out/all.min.js.gz" }.Select(temp.File).ToArray(),
+            result.DeletedFiles.ToArray());
+        Assert.IsTrue(temp.Exists("out/all.js.gz"), "the joined file is not the one that is compressed");
+    }
+
+    [TestMethod]
     public void Clean_leaves_alone_what_a_build_would_not_be_allowed_to_write()
     {
         using var temp = new TempDir();

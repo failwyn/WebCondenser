@@ -24,6 +24,9 @@ public sealed class ResolvedInputs
 // Expands a bundle's inputFiles (files, folders, globs and "!" exclusions) to absolute paths.
 public static class InputResolver
 {
+    private static readonly char[] PatternCharacters = { '*', '?', '[', '{' };
+    private static readonly char[] Wildcards = { '*', '?' };
+
     public static ResolvedInputs Resolve(Bundle bundle, ICollection<Diagnostic>? diagnostics = null)
     {
         var files = new List<string>();
@@ -40,8 +43,8 @@ public static class InputResolver
         foreach (string input in bundle.InputFiles.Where(f => !f.StartsWith("!", StringComparison.Ordinal)))
         {
             string pattern = input.Replace('\\', '/');
-            int star = pattern.IndexOf('*');
-            if (star >= 0)
+            int first = pattern.IndexOfAny(PatternCharacters);
+            if (first >= 0 && !IsOnDisk(folder, pattern))
             {
                 Glob? glob = Glob.TryCreate(pattern);
                 if (glob == null)
@@ -50,7 +53,7 @@ public static class InputResolver
                     continue;
                 }
 
-                int lastSlash = pattern.LastIndexOf('/', star);
+                int lastSlash = pattern.LastIndexOf('/', first);
                 string searchDirectory = PathUtil.Resolve(folder, lastSlash < 0 ? string.Empty : pattern.Substring(0, lastSlash + 1));
                 var matches = new List<string>();
                 if (Directory.Exists(searchDirectory))
@@ -92,7 +95,7 @@ public static class InputResolver
                 string outputExtension = Path.GetExtension(bundle.OutputFileName);
                 List<string> found = Directory.EnumerateFiles(fullPath, "*", SearchOption.TopDirectoryOnly)
                     .Where(f => string.Equals(Path.GetExtension(f), outputExtension, StringComparison.OrdinalIgnoreCase))
-                    .Where(f => !Contains(files, f))
+                    .Where(f => !Contains(files, f) && !Same(f, outputFile) && !Same(f, minFile))
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 if (found.Count == 0)
@@ -148,6 +151,18 @@ public static class InputResolver
         }
 
         return new ResolvedInputs(existing, missing);
+    }
+
+    // A name with brackets or braces that is there as written is that file or folder. No file name has * or ? in it.
+    private static bool IsOnDisk(string folder, string pattern)
+    {
+        if (pattern.IndexOfAny(Wildcards) >= 0)
+        {
+            return false;
+        }
+
+        string path = PathUtil.Resolve(folder, pattern);
+        return File.Exists(path) || Directory.Exists(path);
     }
 
     private static Diagnostic NotAPattern(Bundle bundle, string input) =>

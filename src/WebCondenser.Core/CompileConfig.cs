@@ -154,6 +154,17 @@ public static class CompileConfig
                 continue;
             }
 
+            string? unusable = new[] { input!, output! }.FirstOrDefault(n => !PathUtil.IsUsableName(n));
+            if (unusable != null)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticSeverity.Error,
+                    DiagnosticCodes.CompileEntryInvalid,
+                    $"Compile entry {i + 1}: '{PathUtil.Printable(unusable)}' cannot be used as a file name.",
+                    configFile));
+                continue;
+            }
+
             // The entry's own minify settings win; the defaults fill in what it leaves out.
             var minify = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             if (cssMinifier != null && output!.EndsWith(".css", StringComparison.OrdinalIgnoreCase))

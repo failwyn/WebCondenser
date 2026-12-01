@@ -154,9 +154,21 @@ public static class BundleConfig
                 continue;
             }
 
-            IEnumerable<string> inputs = (entry.Get("inputFiles").AsArray() ?? new List<object?>())
+            List<string> inputs = (entry.Get("inputFiles").AsArray() ?? new List<object?>())
                 .OfType<string>()
-                .Where(s => s.Length > 0);
+                .Where(s => s.Length > 0)
+                .ToList();
+
+            string? unusable = new[] { output! }.Concat(inputs).FirstOrDefault(n => !PathUtil.IsUsableName(n));
+            if (unusable != null)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticSeverity.Error,
+                    DiagnosticCodes.BundleInvalid,
+                    $"Bundle {i + 1}: '{PathUtil.Printable(unusable)}' cannot be used as a file name.",
+                    configFile));
+                continue;
+            }
 
             bundles.Add(new Bundle(
                 configFile,

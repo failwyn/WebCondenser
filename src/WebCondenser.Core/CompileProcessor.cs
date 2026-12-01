@@ -76,21 +76,36 @@ public sealed class CompileProcessor
         return result;
     }
 
+    // The files a build of the entry writes; none for an entry that cannot be compiled here.
+    internal static IReadOnlyList<string> GeneratedFiles(CompileEntry entry)
+    {
+        var files = new List<string>();
+        if (!entry.IsSass)
+        {
+            return files;
+        }
+
+        files.Add(entry.OutputPath);
+        if (entry.MinifiesOutput)
+        {
+            string min = MinFile(entry);
+            files.Add(min);
+            if (entry.Minify.Gzip)
+            {
+                files.Add(min + ".gz");
+            }
+        }
+
+        return files.Where(f => !string.Equals(f, entry.InputPath, PathUtil.PathComparison)).Distinct(PathUtil.PathComparer).ToList();
+    }
+
     // Deletes an entry's generated files.
     public static IReadOnlyList<string> Clean(CompileEntry entry)
     {
         var deleted = new List<string>();
-
-        // Output of an entry that cannot be compiled here could not be made again.
-        if (!entry.IsSass)
+        foreach (string file in GeneratedFiles(entry))
         {
-            return deleted;
-        }
-
-        string min = MinFile(entry);
-        foreach (string file in new[] { entry.OutputPath, min, min + ".map", min + ".gz" }.Distinct(PathUtil.PathComparer))
-        {
-            if (!File.Exists(file) || string.Equals(file, entry.InputPath, PathUtil.PathComparison))
+            if (!File.Exists(file))
             {
                 continue;
             }
@@ -305,7 +320,11 @@ public sealed class CompileProcessor
             Utf8Identifier = entry.OutputUtf8Identifier,
         };
 
-        BundleResult minified = _minifier.Process(bundle, cancellationToken);
+        // A warning in the settings file belongs to the project, not to each stylesheet.
+        ProjectSettings settings = ProjectSettings.Load(bundle.BaseDirectory);
+        BundleResult minified = settings.HasErrors
+            ? _minifier.Process(bundle, cancellationToken)
+            : _minifier.Process(bundle, settings, cancellationToken);
         result.DiagnosticList.AddRange(minified.Diagnostics);
         foreach (string file in minified.WrittenFiles)
         {

@@ -1,17 +1,6 @@
 <Project>
 
-  <!--
-    Set in the project file to change what happens on build:
-      RunWebCondenser             false turns the build and clean steps off
-      WebCondenserTarget          esbuild target when neither a bundle nor webcondenser.json sets one
-      WebCondenserForce           true rebuilds even when the outputs are up to date
-      WebCondenserOffline         true never downloads an engine
-      WebCondenserEngineWarnings  true also reports esbuild warnings
-      WebCondenserAllowUnlistedEngines  true downloads a pinned engine version this package has no hash for
-      WebCondenserPublishConfig   true publishes webcondenser.json with the site
-      WebCondenserContentOutputs  false leaves files generated under wwwroot out of this build's content
-      WebCondenserBuildDependsOn  targets to run first, such as the ones that compile TypeScript
-  -->
+  <!-- The properties a project can set are listed in CONFIGURATION.md, under "Build package properties". -->
   <PropertyGroup>
     <WebCondenserPackageDirectory>$(MSBuildThisFileDirectory)..\</WebCondenserPackageDirectory>
     <WebCondenserTaskAssembly Condition="'$(WebCondenserTaskAssembly)' == ''">$(WebCondenserPackageDirectory)tasks\netstandard2.0\WebCondenser.Build.dll</WebCondenserTaskAssembly>

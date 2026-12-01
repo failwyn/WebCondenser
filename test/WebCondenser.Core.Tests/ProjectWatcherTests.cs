@@ -101,10 +101,10 @@ public class ProjectWatcherTests
         CollectionAssert.AreEquivalent(
             new[]
             {
-                "css/site.css", "css/site.min.css", "css/site.min.css.map", "css/site.min.css.gz",
-                "js/all.js", "js/all.js.gz", "js/all.min.js", "js/all.min.js.map", "js/all.min.js.gz",
-                "js/single.js.gz", "js/single.min.js", "js/single.min.js.map", "js/single.min.js.gz",
-                "css/all.min.css", "css/all.min.css.map", "css/all.min.css.gz",
+                "css/site.css", "css/site.min.css",
+                "js/all.js", "js/all.min.js", "js/all.min.js.map",
+                "js/single.min.js",
+                "css/all.min.css", "css/all.min.css.gz",
             }.Select(temp.File).ToArray(),
             outputs);
         CollectionAssert.DoesNotContain(outputs, temp.File("js/single.js"), "a file minified in place is a source");
