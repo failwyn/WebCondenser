@@ -121,6 +121,8 @@ A pin is an exact version, and it wins over the copy in the build package. In Vi
 
 Each release carries the hashes of the engine versions it knows. Any other version still has its npm registry signature checked, but is downloaded only once you approve it. Visual Studio and the command line ask. A build with no one to ask needs `--allow-unlisted-engines`, `WEBCONDENSER_ALLOW_UNLISTED_ENGINES=1`, or `<WebCondenserAllowUnlistedEngines>true</WebCondenserAllowUnlistedEngines>` in the project file.
 
+Visual Studio and the command line run the copy inside a project's build package only when it is a version they have hashes for. A package that carries any other version still sets the version, but the engine itself is fetched as above. The package's own build step runs the engines it came with.
+
 ### Where engines come from
 
 These settings belong to the machine or the user, never to the project, so opening a repository cannot change where programs are downloaded from.

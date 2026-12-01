@@ -308,7 +308,7 @@ public class EngineTests
         string exe = temp.Write($"solution/packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
         temp.Write("solution/app/packages.config",
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><packages><package id=\"jQuery\" version=\"3.7.1\" /><package id=\"WebCondenser.Build\" version=\"1.4.0\" targetFramework=\"net48\" /></packages>");
-        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
         EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
 

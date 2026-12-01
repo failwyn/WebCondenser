@@ -267,9 +267,8 @@ public sealed class EngineResolver
 
         if (!string.IsNullOrEmpty(_options.PackageDirectory) || !string.IsNullOrEmpty(projectDirectory))
         {
-            BuildPackage? package = !string.IsNullOrEmpty(_options.PackageDirectory)
-                ? BuildPackage.At(_options.PackageDirectory!)
-                : NuGetPackageProbe.Find(projectDirectory!);
+            bool named = !string.IsNullOrEmpty(_options.PackageDirectory);
+            BuildPackage? package = named ? BuildPackage.At(_options.PackageDirectory!) : NuGetPackageProbe.Find(projectDirectory!);
             if (package != null)
             {
                 hasPackage = true;
@@ -281,11 +280,31 @@ public sealed class EngineResolver
                     foreach (string rid in rids)
                     {
                         string folder = Path.Combine(package.ToolsDirectory, name, rid);
-                        if (EngineManifest.IsComplete(kind, folder))
+                        if (!EngineManifest.IsComplete(kind, folder))
+                        {
+                            continue;
+                        }
+
+                        // A package found through the project's own files runs only an engine this release has hashes for.
+                        if (named || !_options.VerifyFiles || IsKnown(kind, packageVersion, rid))
                         {
                             CheckFiles(kind, folder, packageVersion, rid, $"Restore the {NuGetPackageProbe.PackageId} package again.");
                             return new EngineLocation(kind, Path.Combine(folder, executable), packageVersion, EngineSource.NuGetPackage);
                         }
+
+                        if (packageVersion != null && EngineManifest.IsValidVersion(packageVersion))
+                        {
+                            pinned = packageVersion;
+                            _options.Log?.Invoke(
+                                $"The project's {NuGetPackageProbe.PackageId} {package.Version} package carries {name} {packageVersion}, which this release has no hashes for, so it is not run from the package. {name} {packageVersion} is taken from the engine cache or downloaded instead.");
+                        }
+                        else
+                        {
+                            _options.Log?.Invoke(
+                                $"The project's {NuGetPackageProbe.PackageId} {package.Version} package does not say which {name} it carries, so its copy cannot be checked and is not run.");
+                        }
+
+                        break;
                     }
                 }
                 else
@@ -444,6 +463,9 @@ public sealed class EngineResolver
         http.DefaultRequestHeaders.UserAgent.ParseAdd("WebCondenser");
         return http;
     }
+
+    private bool IsKnown(EngineKind kind, string? version, string rid) =>
+        version != null && _manifest.Find(kind, version, rid)?.Files.Count > 0;
 
     private static string FromCache(string folder) =>
         $"Delete the folder '{folder}', or remove this version in the extension's settings window, and it is fetched again.";

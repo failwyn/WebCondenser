@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -100,6 +101,50 @@ public class EngineFileCheckTests
         Assert.IsTrue(refused.FileMismatch);
         StringAssert.Contains(refused.Message, "Restore the WebCondenser.Build package again.");
         Assert.AreEqual(exe, accepted.Path);
+    }
+
+    [TestMethod]
+    public async Task A_package_found_through_the_project_runs_only_an_engine_this_release_knows()
+    {
+        using var temp = new TempDir();
+        string package = temp.File("solution/packages/WebCondenser.Build.1.4.0");
+        string exe = temp.Write($"solution/packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "put there by the repository");
+        string engines = temp.Write("solution/packages/WebCondenser.Build.1.4.0/tools/engines.json", "{ \"esbuild\": \"8.8.8\" }");
+        temp.Write("solution/app/packages.config", "<packages><package id=\"WebCondenser.Build\" version=\"1.4.0\" /></packages>");
+        string app = temp.File("solution/app");
+        var log = new List<string>();
+        var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, Log = log.Add };
+        var resolver = new EngineResolver(options, Knowing("genuine"));
+
+        EngineResolutionException unknown = await Assert.ThrowsExactlyAsync<EngineResolutionException>(() => resolver.ResolveAsync(EngineKind.Esbuild, app));
+        StringAssert.Contains(unknown.Message, "esbuild 8.8.8 was not found");
+        StringAssert.Contains(log.Single(), "is not run from the package");
+
+        string cached = temp.Write($"cache/esbuild/8.8.8/{Rid}/esbuild.exe", "the user's own copy");
+        EngineLocation fromCache = await resolver.ResolveAsync(EngineKind.Esbuild, app);
+        Assert.AreEqual(cached, fromCache.Path);
+        Assert.AreEqual(EngineSource.Cache, fromCache.Source);
+        Assert.AreEqual("8.8.8", fromCache.Version);
+
+        File.Delete(engines);
+        log.Clear();
+        EngineResolutionException unnamed = await Assert.ThrowsExactlyAsync<EngineResolutionException>(() => resolver.ResolveAsync(EngineKind.Esbuild, app));
+        StringAssert.Contains(unnamed.Message, "esbuild " + EngineResolver.DefaultVersion(EngineKind.Esbuild) + " was not found");
+        StringAssert.Contains(log.Single(), "does not say which esbuild it carries");
+
+        File.WriteAllText(engines, "{ \"esbuild\": \"" + Version + "\" }");
+        EngineResolutionException changed = await Assert.ThrowsExactlyAsync<EngineResolutionException>(() => resolver.ResolveAsync(EngineKind.Esbuild, app));
+        Assert.IsTrue(changed.FileMismatch);
+
+        File.WriteAllText(exe, "genuine");
+        EngineLocation fromPackage = await resolver.ResolveAsync(EngineKind.Esbuild, app);
+        Assert.AreEqual(exe, fromPackage.Path);
+        Assert.AreEqual(EngineSource.NuGetPackage, fromPackage.Source);
+
+        File.WriteAllText(exe, "what the package shipped");
+        File.WriteAllText(engines, "{ \"esbuild\": \"8.8.8\" }");
+        var named = new EngineResolverOptions { CacheDirectory = temp.File("other-cache"), AllowDownload = false, PackageDirectory = package };
+        Assert.AreEqual(exe, (await new EngineResolver(named, Knowing("genuine")).ResolveAsync(EngineKind.Esbuild)).Path, "a package the host names is the one that is running");
     }
 
     [TestMethod]
