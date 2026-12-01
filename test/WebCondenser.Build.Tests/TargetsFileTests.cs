@@ -22,6 +22,9 @@ public class TargetsFileTests
   <Target Name=""Show"">
     <Message Importance=""high"" Text=""@(Content->'%(Identity)=%(CopyToPublishDirectory)')"" />
   </Target>
+  <Target Name=""MakeScripts"">
+    <WriteLinesToFile File=""made/script.js"" Lines=""var made = 1%3B"" Overwrite=""true"" />
+  </Target>
 </Project>");
     }
 
@@ -82,5 +85,25 @@ public class TargetsFileTests
         StringAssert.Contains(library, made);
         Assert.IsFalse(other.Contains(made), other);
         Assert.IsFalse(optedOut.Contains(made), optedOut);
+    }
+
+    [TestMethod]
+    public void A_project_can_name_targets_that_make_its_scripts_first()
+    {
+        using var temp = new TempDir();
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""wwwroot/js/all.js"", ""inputFiles"": [ ""made/script.js"" ], ""minify"": { ""enabled"": false } } ]");
+        string project = NewProject(temp);
+        string task = "\"-p:WebCondenserTaskAssembly=" + Path.Combine(AppContext.BaseDirectory, "WebCondenser.Build.dll") + "\"";
+
+        string alone = Show(project, task, "WebCondenserBuild");
+        Assert.IsFalse(temp.Exists("made/script.js"));
+        Assert.IsFalse(temp.Exists("wwwroot/js/all.js"), alone);
+
+        Show(project, task + " -p:WebCondenserBuildDependsOn=MakeScripts", "WebCondenserBuild");
+        StringAssert.Contains(temp.Read("wwwroot/js/all.js"), "var made = 1;");
+
+        File.Delete(temp.File("made/script.js"));
+        Show(project, task + " -p:WebCondenserBuildDependsOn=MakeScripts -p:RunWebCondenser=false", "WebCondenserBuild");
+        Assert.IsFalse(temp.Exists("made/script.js"), "turned off, it runs nothing");
     }
 }

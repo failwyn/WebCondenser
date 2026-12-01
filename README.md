@@ -99,6 +99,20 @@ What is different:
 - Only Sass (`.scss` and `.sass`) is compiled. Entries for LESS, Stylus and other languages are skipped with a warning.
 - HTML bundles are skipped with a warning.
 
+## TypeScript and other steps that make scripts
+
+The build package runs early in a build, before the project is compiled. A bundle whose input is made later in the same build, as a script compiled from TypeScript is, gets the previous build's copy of it, and on a clean checkout none at all. Name the targets that make those files in the project file, and they run first:
+
+```xml
+<PropertyGroup>
+  <WebCondenserBuildDependsOn>SetTscExecutable;RunTscCompile</WebCondenserBuildDependsOn>
+</PropertyGroup>
+```
+
+Those are the targets of `Microsoft.TypeScript.MSBuild` 7. Versions before 7 use `FindConfigFiles;CompileTypeScript;CompileTypeScriptWithTSConfig`, which was checked with 6.0.3. Any other target of the project can be named the same way.
+
+The Visual Studio extension needs none of this: it rebuilds a bundle whenever one of its input files changes, whatever wrote it.
+
 ## Engines
 
 esbuild and Dart Sass come inside the build package. Without it they are downloaded from the npm registry on first use into `%LOCALAPPDATA%\WebCondenser\tools`, and each download is verified before it is run.

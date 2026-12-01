@@ -10,6 +10,7 @@
       WebCondenserAllowUnlistedEngines  true downloads a pinned engine version this package has no hash for
       WebCondenserPublishConfig   true publishes webcondenser.json with the site
       WebCondenserContentOutputs  false leaves files generated under wwwroot out of this build's content
+      WebCondenserBuildDependsOn  targets to run first, such as the ones that compile TypeScript
   -->
   <PropertyGroup>
     <WebCondenserPackageDirectory>$(MSBuildThisFileDirectory)..\</WebCondenserPackageDirectory>
@@ -24,7 +25,7 @@
   <UsingTask TaskName="WebCondenser.Build.BuildTask" AssemblyFile="$(WebCondenserTaskAssembly)" />
   <UsingTask TaskName="WebCondenser.Build.CleanTask" AssemblyFile="$(WebCondenserTaskAssembly)" />
 
-  <Target Name="WebCondenserBuild" BeforeTargets="PrepareForBuild" Condition="'$(RunWebCondenser)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+  <Target Name="WebCondenserBuild" BeforeTargets="PrepareForBuild" DependsOnTargets="$(WebCondenserBuildDependsOn)" Condition="'$(RunWebCondenser)' != 'false' and '$(DesignTimeBuild)' != 'true'">
     <!-- Web projects take every file under wwwroot as content; one made by this build was not there when that list was read. -->
     <PropertyGroup>
       <_WebCondenserContentFolder Condition="'$(WebCondenserContentOutputs)' != 'false' and '$(EnableDefaultContentItems)' != 'false' and ('$(UsingMicrosoftNETSdkWeb)' == 'true' or '$(UsingMicrosoftNETSdkRazor)' == 'true')">wwwroot</_WebCondenserContentFolder>
