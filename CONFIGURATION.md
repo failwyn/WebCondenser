@@ -2,7 +2,7 @@
 
 Everything WebCondenser does in a project is set in `webcondenser.json`, in the project folder. The file is JSON and may contain comments. Paths in it are relative to the file and are written with forward slashes.
 
-A project coming from Bundler & Minifier or Web Compiler can keep `bundleconfig.json` and `compilerconfig.json` instead; the entries and options described here are the same in those files. See [the README](README.md#coming-from-bundler--minifier-or-web-compiler).
+A project coming from Bundler & Minifier or Web Compiler can keep `bundleconfig.json` and `compilerconfig.json` instead; the entries and options described here are the same in those files. The Visual Studio extension builds on save only where a `webcondenser.json` exists. See [the README](README.md#coming-from-bundler--minifier-or-web-compiler).
 
 An output may be anywhere, such as in another project. The Visual Studio extension writes outside the project's folder and its solution's only after you approve the folder; see [the README](README.md#files-outside-the-solution).
 

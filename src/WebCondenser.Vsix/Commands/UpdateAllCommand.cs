@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.Extensibility.Shell;
 
 namespace WebCondenser.Vsix.Commands;
 
-// Builds every project of the solution that has a config file.
+// Builds every project of the solution that has a webcondenser.json.
 [VisualStudioContribution]
 internal sealed class UpdateAllCommand : Command
 {
@@ -37,7 +37,7 @@ internal sealed class UpdateAllCommand : Command
         if (projects.Count == 0)
         {
             await this.Extensibility.Shell().ShowPromptAsync(
-                "No project in this solution has a bundleconfig.json, compilerconfig.json or webcondenser.json.",
+                "No project in this solution has a webcondenser.json. A project with only bundleconfig.json or compilerconfig.json is left to other tools; \"Import into webcondenser.json\" on either file moves it here.",
                 PromptOptions.OK,
                 cancellationToken);
             return;

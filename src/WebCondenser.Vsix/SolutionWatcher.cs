@@ -9,12 +9,13 @@ using Microsoft.VisualStudio.ProjectSystem.Query;
 
 namespace WebCondenser.Vsix;
 
-// Keeps a watcher on every project of the solution that has a config file.
+// Keeps a watcher on every project of the solution that has a webcondenser.json.
 internal sealed class SolutionWatcher : IDisposable
 {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
 
     private readonly Dictionary<string, ProjectWatcher> _watchers = new Dictionary<string, ProjectWatcher>(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _leftAlone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly VisualStudioExtensibility _extensibility;
     private readonly ProjectBuilder _builder;
     private readonly OutputLog _log;
@@ -31,7 +32,10 @@ internal sealed class SolutionWatcher : IDisposable
     // Projects come and go with the solution, and a config file can be added later, so the list is checked regularly.
     public void Start() => _timer ??= new Timer(_ => _ = RefreshAsync(CancellationToken.None), null, TimeSpan.Zero, RefreshInterval);
 
-    // The folders of the solution's projects that have a config file.
+    // True for a project the extension builds by itself. One with only the old tools' files is theirs.
+    public static bool IsSetUp(string directory) => File.Exists(Path.Combine(directory, ProjectSettings.FileName));
+
+    // The folders of the solution's projects that have a webcondenser.json.
     public async Task<IReadOnlyList<string>> RefreshAsync(CancellationToken cancellationToken)
     {
         if (Interlocked.Exchange(ref _refreshing, 1) == 1)
@@ -41,12 +45,20 @@ internal sealed class SolutionWatcher : IDisposable
 
         try
         {
-            var wanted = new HashSet<string>(
-                (await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false)).Where(ProjectWatcher.HasConfig),
-                StringComparer.OrdinalIgnoreCase);
+            List<string> directories = await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false);
+            var wanted = new HashSet<string>(directories.Where(IsSetUp), StringComparer.OrdinalIgnoreCase);
 
             lock (_watchers)
             {
+                // Said once for each project that is left to the old tools.
+                _leftAlone.RemoveWhere(wanted.Contains);
+                foreach (string directory in directories.Where(d => !wanted.Contains(d) && ProjectWatcher.HasConfig(d) && _leftAlone.Add(d)))
+                {
+                    _log.Write(
+                        $"[{Path.GetFileName(directory)}] not watched: it has no {ProjectSettings.FileName}, so its {BundleConfig.DefaultFileName} and {CompileConfig.DefaultFileName} are left to other tools. " +
+                        $"\"Import into {ProjectSettings.FileName}\" on either file moves it here.");
+                }
+
                 foreach (string gone in _watchers.Keys.Where(d => !wanted.Contains(d)).ToList())
                 {
                     _watchers[gone].Dispose();

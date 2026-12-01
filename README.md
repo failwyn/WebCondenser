@@ -83,13 +83,15 @@ Every setting, including the minify options, the Sass options and Lightning CSS,
 
 ## Coming from Bundler & Minifier or Web Compiler
 
-An existing `bundleconfig.json` and `compilerconfig.json` (with its `compilerconfig.json.defaults`) keep working without changes, so you can install WebCondenser and build straight away.
+The command-line tool and the build package read an existing `bundleconfig.json` and `compilerconfig.json` (with its `compilerconfig.json.defaults`) without changes.
+
+The Visual Studio extension builds on save only in a project that has a `webcondenser.json`. A project with just the old files is left to the old extensions, so both can stay installed while you move one project at a time. The menu commands still work on the old files when you run them yourself.
 
 The old files are a fallback, list by list. A `webcondenser.json` with no `bundles` list takes the bundles from `bundleconfig.json`, and one with no `compile` list takes the stylesheets from `compilerconfig.json`. So you can add a `webcondenser.json` that holds only settings (`engines`, `target`, `cssMinifier`) while the old files go on saying what to build; those settings apply to their entries too. Once `webcondenser.json` has a list of its own, the old file for that list is ignored with a warning.
 
 To move the old files into `webcondenser.json`, run `webcondenser import`, or use **Import into webcondenser.json** on either file in Visual Studio. Entries and comments are carried over, anything that could not be is listed in the output, and the old files are renamed to `.bak`. The command line imports both files unless told otherwise (`--no-bundles`, `--no-compile`); the Visual Studio command imports the file it is run on, so a project can move one at a time.
 
-Uninstall the old extensions and remove their build packages (such as `BuildBundlerMinifier` and `BuildWebCompiler2022`) from the project, or the same files are processed twice.
+In a project WebCondenser builds, keep the old tools away from the same files, or they are processed twice. Importing does that for the old extensions, because they no longer find their files; uninstalling them does it for every project. Remove the old build packages (such as `BuildBundlerMinifier` and `BuildWebCompiler2022`) from a project that references `WebCondenser.Build`.
 
 What is different:
 
