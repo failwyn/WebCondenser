@@ -79,14 +79,14 @@ public class PrefixTests
     [TestMethod]
     public void The_engine_is_known_by_name_package_and_program()
     {
-        Assert.AreEqual("lightningcss", EngineManifest.DirectoryName(EngineKind.LightningCss));
-        Assert.AreEqual("lightningcss.exe", EngineManifest.ExecutablePath(EngineKind.LightningCss));
-        Assert.AreEqual("lightningcss-cli-win32-x64-msvc", EngineManifest.PackageName(EngineKind.LightningCss, "win-x64"));
-        Assert.AreEqual("lightningcss-cli-win32-arm64-msvc", EngineManifest.PackageName(EngineKind.LightningCss, "win-arm64"));
-        Assert.AreEqual("@esbuild/win32-arm64", EngineManifest.PackageName(EngineKind.Esbuild, "win-arm64"));
-        Assert.AreEqual("sass-embedded-win32-x64", EngineManifest.PackageName(EngineKind.Sass, "win-x64"));
-        Assert.ThrowsExactly<EngineResolutionException>(() => EngineManifest.PackageName(EngineKind.LightningCss, "linux-x64"));
-        Assert.IsNotNull(EngineManifest.Default.Find(EngineKind.LightningCss, EngineManifest.DefaultVersion(EngineKind.LightningCss), Rid));
+        Assert.AreEqual("lightningcss", EngineInfo.Of(EngineKind.LightningCss).Name);
+        Assert.AreEqual("lightningcss.exe", EngineInfo.Of(EngineKind.LightningCss).Executable);
+        Assert.AreEqual("lightningcss-cli-win32-x64-msvc", EngineInfo.Of(EngineKind.LightningCss).PackageName("win-x64"));
+        Assert.AreEqual("lightningcss-cli-win32-arm64-msvc", EngineInfo.Of(EngineKind.LightningCss).PackageName("win-arm64"));
+        Assert.AreEqual("@esbuild/win32-arm64", EngineInfo.Of(EngineKind.Esbuild).PackageName("win-arm64"));
+        Assert.AreEqual("sass-embedded-win32-x64", EngineInfo.Of(EngineKind.Sass).PackageName("win-x64"));
+        Assert.ThrowsExactly<EngineResolutionException>(() => EngineInfo.Of(EngineKind.LightningCss).PackageName("linux-x64"));
+        Assert.IsNotNull(EngineManifest.Default.Find(EngineKind.LightningCss, EngineInfo.Of(EngineKind.LightningCss).DefaultVersion, Rid));
 
         using var temp = new TempDir();
         temp.Write("webcondenser.json", "{ \"engines\": { \"lightningcss\": \"1.30.2\" } }");

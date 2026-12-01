@@ -11,8 +11,6 @@ namespace WebCondenser.Vsix.Commands;
 // Turns what is selected in Solution Explorer into something to build.
 internal static class Selection
 {
-    private static readonly string[] ConfigFiles = { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, CompileConfig.DefaultsFileName, ProjectSettings.FileName };
-
     // A config file when one is selected; otherwise the nearest folder above the selection that has one. Null when there is none.
     public static async Task<string?> GetTargetAsync(IClientContext context, CancellationToken cancellationToken)
     {
@@ -22,7 +20,7 @@ internal static class Selection
             return null;
         }
 
-        if (File.Exists(path) && ConfigFiles.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+        if (File.Exists(path) && ProjectProcessor.IsConfigFileName(Path.GetFileName(path)))
         {
             return path;
         }
@@ -30,7 +28,7 @@ internal static class Selection
         string? directory = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
         while (!string.IsNullOrEmpty(directory))
         {
-            if (ProjectWatcher.HasConfig(directory))
+            if (ProjectProcessor.HasConfig(directory))
             {
                 return directory;
             }
@@ -91,7 +89,7 @@ internal static class Selection
         {
             return Directory.EnumerateFileSystemEntries(parent, name).FirstOrDefault() ?? Path.Combine(parent, name);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             return Path.Combine(parent, name);
         }

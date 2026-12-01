@@ -154,11 +154,7 @@ internal sealed class SourceMap
         {
             return Path.GetFullPath(Path.Combine(mapDirectory, path));
         }
-        catch (ArgumentException)
-        {
-            return raw;
-        }
-        catch (NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsBadPath(ex))
         {
             return raw;
         }

@@ -258,7 +258,7 @@ public class ProjectProcessorTests
             integrity = "sha512-" + Convert.ToBase64String(sha.ComputeHash(tarball));
         }
 
-        string package = EngineManifest.PackageName(EngineKind.Sass, other);
+        string package = EngineInfo.Of(EngineKind.Sass).PackageName(other);
         var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Sass, "9.9.9", other, package, integrity) });
         var handler = new FakeHttpHandler(_ => FakeHttpHandler.Bytes(tarball));
         var resolver = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler }, manifest);
@@ -315,8 +315,8 @@ public class ProjectProcessorTests
 
         var manifest = new EngineManifest(new[]
         {
-            new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineManifest.PackageName(EngineKind.Sass, Rid), Integrity(sass)),
-            new EngineRelease(EngineKind.Esbuild, "8.8.8", Rid, EngineManifest.PackageName(EngineKind.Esbuild, Rid), Integrity(esbuild)),
+            new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineInfo.Of(EngineKind.Sass).PackageName(Rid), Integrity(sass)),
+            new EngineRelease(EngineKind.Esbuild, "8.8.8", Rid, EngineInfo.Of(EngineKind.Esbuild).PackageName(Rid), Integrity(esbuild)),
         });
         var handler = new FakeHttpHandler(uri => FakeHttpHandler.Bytes(uri.AbsoluteUri.Contains("sass") ? sass : esbuild));
         var resolver = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler }, manifest);

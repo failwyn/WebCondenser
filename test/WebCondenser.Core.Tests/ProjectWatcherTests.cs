@@ -269,12 +269,12 @@ public class ProjectWatcherTests
     public void A_folder_counts_as_a_project_when_it_has_a_config_file()
     {
         using var temp = new TempDir();
-        Assert.IsFalse(ProjectWatcher.HasConfig(temp.Path));
+        Assert.IsFalse(ProjectProcessor.HasConfig(temp.Path));
 
         temp.Write("compilerconfig.json.defaults", "{}");
-        Assert.IsFalse(ProjectWatcher.HasConfig(temp.Path), "defaults alone list nothing");
+        Assert.IsFalse(ProjectProcessor.HasConfig(temp.Path), "defaults alone list nothing");
 
         temp.Write("webcondenser.json", "{}");
-        Assert.IsTrue(ProjectWatcher.HasConfig(temp.Path));
+        Assert.IsTrue(ProjectProcessor.HasConfig(temp.Path));
     }
 }

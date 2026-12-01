@@ -61,7 +61,7 @@ internal sealed class CompileOnBuildCommand : Command
                 await AddThroughVisualStudioAsync(project, name, cancellationToken);
             }
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             _log.Write($"[{name}] Compile on Build: {ex.Message}");
             await SayAsync($"{BuildPackage.Id} could not be added to {name}: {ex.Message}", cancellationToken);

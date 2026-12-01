@@ -13,8 +13,6 @@ public sealed class ProjectSettings
 {
     public const string FileName = "webcondenser.json";
 
-    private static readonly string[] KnownEngines = { "esbuild", "sass", "lightningcss" };
-
     private readonly Dictionary<string, string> _engines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private readonly List<Diagnostic> _diagnostics = new List<Diagnostic>();
 
@@ -56,7 +54,7 @@ public sealed class ProjectSettings
     public static bool IsValidTarget(string target) => EsbuildSettings.IsValidTarget(target);
 
     public string? GetEngineVersion(EngineKind kind) =>
-        _engines.TryGetValue(EngineManifest.DirectoryName(kind), out string? version) ? version : null;
+        _engines.TryGetValue(EngineInfo.Of(kind).Name, out string? version) ? version : null;
 
     public static ProjectSettings Load(string directory)
     {
@@ -68,10 +66,9 @@ public sealed class ProjectSettings
 
         try
         {
-            using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return Parse(reader.ReadToEnd(), file);
+            return Parse(TextFile.Read(file), file);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             var settings = new ProjectSettings(file);
             settings.Error(ex.Message);
@@ -111,7 +108,7 @@ public sealed class ProjectSettings
             {
                 foreach (KeyValuePair<string, object?> engine in engines)
                 {
-                    if (!KnownEngines.Contains(engine.Key, StringComparer.OrdinalIgnoreCase))
+                    if (EngineInfo.Named(engine.Key) == null)
                     {
                         settings._diagnostics.Add(new Diagnostic(
                             DiagnosticSeverity.Warning,

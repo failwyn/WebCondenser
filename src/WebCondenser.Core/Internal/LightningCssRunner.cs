@@ -10,7 +10,7 @@ using System.Threading;
 namespace WebCondenser.Internal;
 
 // Runs Lightning CSS to add the vendor prefixes a browser list needs.
-internal sealed class LightningCssRunner
+internal sealed class LightningCssRunner : IMinifier
 {
     // "Unexpected token Semicolon at \\?\C:\folder\site.css:1:15"; the line is counted from zero.
     private static readonly Regex Problem = new Regex(@"^(.+) at .+:(\d+):(\d+)\s*$", RegexOptions.CultureInvariant);
@@ -41,7 +41,7 @@ internal sealed class LightningCssRunner
         {
             process = ProcessRunner.Run(_executable, arguments, workingDirectory, cancellationToken);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException)
+        catch (Exception ex) when (ProcessRunner.IsStartFailure(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineFailed, $"Could not run Lightning CSS ({_executable}): {ex.Message}", reportedFile));
             return false;
@@ -64,15 +64,14 @@ internal sealed class LightningCssRunner
     }
 
     // Minifies each stylesheet on its own into <directory>\p<index>.css, with its map beside it when asked, as the esbuild runner does.
-    public EngineRunResult Minify(
-        IReadOnlyList<string> inputs,
-        string directory,
-        string? browsers,
-        bool minifyWhitespace,
-        bool keepBanners,
-        bool sourceMap,
-        CancellationToken cancellationToken)
+    public EngineRunResult Minify(MinifyRequest request, CancellationToken cancellationToken)
     {
+        IReadOnlyList<string> inputs = request.Inputs;
+        string directory = request.OutputDirectory;
+        string? browsers = CssMinifier.ToBrowsers(request.Settings.Target);
+        bool minifyWhitespace = request.Settings.MinifyWhitespace;
+        bool keepBanners = request.Settings.KeepLegalComments;
+        bool sourceMap = request.SourceMap;
         var result = new EngineRunResult { Success = true };
         var utf8 = new UTF8Encoding(false);
         for (int i = 0; i < inputs.Count; i++)
@@ -83,7 +82,7 @@ internal sealed class LightningCssRunner
             result.Parts.Add(Path.Combine(directory, part));
 
             // The map the stylesheet came with is joined on below; Lightning CSS only sees the styles.
-            string original = SourceMapLink.Strip(ReadText(input), Path.GetDirectoryName(input)!, sourceMap, out SourceMap? origin);
+            string original = SourceMapLink.Strip(TextFile.Read(input), Path.GetDirectoryName(input)!, sourceMap, out SourceMap? origin);
             File.WriteAllText(Path.Combine(directory, source), original, utf8);
 
             string arguments = (minifyWhitespace ? "--minify " : string.Empty) + "--error-recovery --sourcemap "
@@ -94,7 +93,7 @@ internal sealed class LightningCssRunner
             {
                 process = ProcessRunner.Run(_executable, arguments, directory, cancellationToken);
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException)
+            catch (Exception ex) when (ProcessRunner.IsStartFailure(ex))
             {
                 result.Success = false;
                 result.Diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineFailed, $"Could not run Lightning CSS ({_executable}): {ex.Message}"));
@@ -124,8 +123,8 @@ internal sealed class LightningCssRunner
                     placed ? column : 0));
             }
 
-            string css = SourceMapLink.Strip(ReadText(result.Parts[i]), directory, read: false, out _).TrimEnd('\r', '\n');
-            SourceMap step = SourceMap.Parse(ReadText(result.Parts[i] + ".map"), directory);
+            string css = SourceMapLink.Strip(TextFile.Read(result.Parts[i]), directory, read: false, out _).TrimEnd('\r', '\n');
+            SourceMap step = SourceMap.Parse(TextFile.Read(result.Parts[i] + ".map"), directory);
 
             // Lightning CSS keeps only a banner that opens the file; all of them are put at the top instead.
             if (css.StartsWith("/*!", StringComparison.Ordinal) && css.IndexOf("*/", StringComparison.Ordinal) is int close && close > 0)
@@ -171,12 +170,6 @@ internal sealed class LightningCssRunner
         }
 
         return result;
-    }
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
     }
 
     // The message with its place in the compiled stylesheet, in ordinary line numbers.

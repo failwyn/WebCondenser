@@ -26,7 +26,7 @@ internal sealed class InputMemory
             string file = FileFor(minFile);
             return File.Exists(file) && string.Equals(File.ReadAllText(file), Describe(minFile, inputs), PathUtil.PathComparison);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             return false;
         }
@@ -44,7 +44,7 @@ internal sealed class InputMemory
 
             File.WriteAllText(FileFor(minFile), Describe(minFile, inputs));
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
         }
     }
@@ -64,7 +64,7 @@ internal sealed class InputMemory
                     File.Delete(file);
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+            catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
             {
             }
         }

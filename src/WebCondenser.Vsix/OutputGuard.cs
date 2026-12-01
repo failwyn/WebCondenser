@@ -4,37 +4,43 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.VisualStudio.Extensibility;
-using Microsoft.VisualStudio.Extensibility.Shell;
-using Microsoft.VisualStudio.ProjectSystem.Query;
 
 namespace WebCondenser.Vsix;
 
 // Keeps a project's outputs inside its own folder, its solution's, and the folders the user has approved.
 internal sealed class OutputGuard
 {
-    private readonly VisualStudioExtensibility _extensibility;
-    private readonly OutputLog _log;
+    private readonly IUserPrompt _prompt;
+    private readonly ISolutionInfo _solution;
+    private readonly ILog _log;
+    private readonly string _settingsFile;
     private readonly HashSet<string> _approved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _declined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    public OutputGuard(VisualStudioExtensibility extensibility, OutputLog log)
+    public OutputGuard(IUserPrompt prompt, ISolutionInfo solution, ILog log)
+        : this(prompt, solution, log, UserSettings.DefaultFile)
     {
-        _extensibility = extensibility;
+    }
+
+    internal OutputGuard(IUserPrompt prompt, ISolutionInfo solution, ILog log, string settingsFile)
+    {
+        _prompt = prompt;
+        _solution = solution;
         _log = log;
+        _settingsFile = settingsFile;
     }
 
     // The check for one build or clean of a path. With ask, each folder outside the allowed ones is put to the user first.
     public async Task<Func<string, bool>> ForAsync(string path, string directory, bool ask, CancellationToken cancellationToken)
     {
         var folders = new List<string> { directory };
-        string? solution = await SolutionDirectoryAsync(cancellationToken).ConfigureAwait(false);
-        if (solution != null)
+        string? solution = await _solution.GetDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        if (solution != null && Path.IsPathFullyQualified(solution))
         {
             folders.Add(solution);
         }
 
-        folders.AddRange(UserSettings.Load().OutputFolders.Where(Path.IsPathFullyQualified));
+        folders.AddRange(UserSettings.Load(_settingsFile).OutputFolders.Where(Path.IsPathFullyQualified));
         lock (_approved)
         {
             folders.AddRange(_approved);
@@ -84,7 +90,7 @@ internal sealed class OutputGuard
                     return true;
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (FileProblem.Is(ex))
             {
                 return true;
             }
@@ -104,7 +110,7 @@ internal sealed class OutputGuard
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
         {
             return new List<string>();
         }
@@ -121,10 +127,9 @@ internal sealed class OutputGuard
             }
         }
 
-        bool approved = await _extensibility.Shell().ShowPromptAsync(
+        bool approved = await _prompt.ConfirmAsync(
             $"{project} is set up to write files outside its own folder and its solution's, into:\n\n{folder}\n\n" +
             "A project could use this to put files anywhere on this computer. Let WebCondenser write to this folder?",
-            PromptOptions.OKCancel,
             cancellationToken).ConfigureAwait(false);
 
         if (!approved)
@@ -139,7 +144,7 @@ internal sealed class OutputGuard
         }
 
         bool kept = Remember(folder);
-        _log.Write($"[{project}] allowed to write to {folder}" + (kept ? $"; kept in {UserSettings.DefaultFile}" : " until Visual Studio closes"));
+        _log.Write($"[{project}] allowed to write to {folder}" + (kept ? $"; kept in {_settingsFile}" : " until Visual Studio closes"));
         return true;
     }
 
@@ -153,7 +158,7 @@ internal sealed class OutputGuard
 
         try
         {
-            UserSettings user = UserSettings.Load();
+            UserSettings user = UserSettings.Load(_settingsFile);
             if (user.HasErrors)
             {
                 return false;
@@ -162,31 +167,14 @@ internal sealed class OutputGuard
             if (!user.OutputFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
             {
                 user.OutputFolders.Add(folder);
-                user.Save();
+                user.Save(_settingsFile);
             }
 
             return true;
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             return false;
-        }
-    }
-
-    private async Task<string?> SolutionDirectoryAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            IQueryResults<ISolutionSnapshot> solutions = await _extensibility.Workspaces()
-                .QuerySolutionAsync(s => s.With(x => x.Directory), cancellationToken)
-                .ConfigureAwait(false);
-            string? directory = solutions.Select(s => s.Directory).FirstOrDefault(d => !string.IsNullOrEmpty(d));
-            return directory != null && Path.IsPathFullyQualified(directory) ? directory : null;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
-        {
-            // The project system is not ready or is closing; the project's own folder still applies.
-            return null;
         }
     }
 }

@@ -12,7 +12,6 @@ namespace WebCondenser.Build;
 public abstract class CondenserTask : ITask, ICancelableTask
 {
     private const string Sender = "WebCondenser";
-    private static readonly string[] ConfigFiles = { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, ProjectSettings.FileName };
     private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
     private bool _failed;
 
@@ -33,7 +32,7 @@ public abstract class CondenserTask : ITask, ICancelableTask
     public bool Execute()
     {
         string directory = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!ConfigFiles.Any(f => File.Exists(Path.Combine(directory, f))))
+        if (!ProjectProcessor.HasConfig(directory))
         {
             return true;
         }

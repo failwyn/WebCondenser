@@ -48,7 +48,7 @@ internal sealed class SassRunner
         {
             process = ProcessRunner.Run(_dart, command.ToString(), workingDirectory, cancellationToken);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException)
+        catch (Exception ex) when (ProcessRunner.IsStartFailure(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineFailed, $"Could not run Sass ({_dart}): {ex.Message}", input));
             return false;
@@ -108,11 +108,7 @@ internal sealed class SassRunner
         {
             return Path.GetFullPath(Path.Combine(workingDirectory, path));
         }
-        catch (ArgumentException)
-        {
-            return path;
-        }
-        catch (NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsBadPath(ex))
         {
             return path;
         }

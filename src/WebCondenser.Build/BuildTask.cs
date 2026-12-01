@@ -54,22 +54,35 @@ public sealed class BuildTask : CondenserTask
             return false;
         }
 
-        var options = new ProjectProcessorOptions
+        var options = new ProjectBuildOptions
         {
             Force = Force,
             DefaultTarget = target,
             ReportEngineWarnings = EngineWarnings,
-            Compiled = r => Report(directory, r.Entry.OutputFile, r.WrittenFiles, r.Diagnostics),
-            Bundled = r => Report(directory, r.Bundle.OutputFileName, r.WrittenFiles, r.Diagnostics),
+            Engines = EngineOptions(),
         };
 
-        if (!ResolveEngines(directory, options))
+        if (AllowUnlistedEngines)
+        {
+            options.Engines.ConfirmDownload = (_, _) => Task.FromResult(true);
+        }
+
+        if (!string.IsNullOrWhiteSpace(PackageDirectory))
+        {
+            options.Engines.PackageDirectory = Path.GetFullPath(PackageDirectory);
+        }
+
+        if (Offline)
+        {
+            options.Engines.AllowDownload = false;
+        }
+
+        ProjectResult? result = ProjectBuild.RunAsync(directory, new Host(this, directory), options, Cancellation).GetAwaiter().GetResult();
+        if (result == null)
         {
             return false;
         }
 
-        ProjectResult result = new ProjectProcessor(options).Process(directory, Cancellation);
-        Report(result.ConfigDiagnostics);
         NewContent = FindNewContent(directory);
         return result.Success;
     }
@@ -97,59 +110,54 @@ public sealed class BuildTask : CondenserTask
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
         {
             Message(MessageImportance.Low, "WebCondenser: the generated files could not be listed. " + ex.Message);
             return Array.Empty<string>();
         }
     }
 
-    private bool ResolveEngines(string directory, ProjectProcessorOptions options)
+    // The build's messages as MSBuild messages; there is nobody to ask, so a download that needs a yes gets a no.
+    private sealed class Host : IBuildHost
     {
-        bool declined = false;
-        EngineResolverOptions engineOptions = EngineOptions();
-        engineOptions.Log = text => Message(MessageImportance.Normal, text);
-        if (AllowUnlistedEngines)
+        private readonly BuildTask _task;
+        private readonly string _directory;
+        private bool _declined;
+
+        public Host(BuildTask task, string directory)
         {
-            engineOptions.ConfirmDownload = (_, _) => Task.FromResult(true);
+            _task = task;
+            _directory = directory;
         }
 
-        engineOptions.ConfirmDownload ??= (_, _) =>
+        public void Log(string message) => _task.Message(MessageImportance.Normal, message);
+
+        public void Report(Diagnostic diagnostic)
         {
-            declined = true;
+            bool engine = diagnostic.Code == DiagnosticCodes.EngineMissing || diagnostic.Code == DiagnosticCodes.EngineChanged;
+            _task.Report(_declined && engine
+                ? new Diagnostic(
+                    diagnostic.Severity,
+                    diagnostic.Code,
+                    diagnostic.Message + $" Set WebCondenserAllowUnlistedEngines to true in the project, or {EngineResolverOptions.AllowUnlistedVariable}=1 on the machine, to allow it.",
+                    diagnostic.File)
+                : diagnostic);
+        }
+
+        public void EngineFound(EngineLocation engine) =>
+            _task.Message(MessageImportance.Low, $"WebCondenser: {engine.Kind} {engine.Version} ({engine.Source}) {engine.Path}");
+
+        public Task<bool> ConfirmDownloadAsync(EngineDownloadRequest request, System.Threading.CancellationToken cancellationToken)
+        {
+            _declined = true;
             return Task.FromResult(false);
-        };
-
-        if (!string.IsNullOrWhiteSpace(PackageDirectory))
-        {
-            engineOptions.PackageDirectory = Path.GetFullPath(PackageDirectory);
         }
 
-        if (Offline)
-        {
-            engineOptions.AllowDownload = false;
-        }
+        public bool AllowOutput(string file) => true;
 
-        var resolver = new EngineResolver(engineOptions);
-        foreach (EngineKind kind in ProjectProcessor.RequiredEngines(directory))
-        {
-            EngineLocation engine;
-            try
-            {
-                engine = resolver.ResolveAsync(kind, directory, null, Cancellation).GetAwaiter().GetResult();
-            }
-            catch (EngineResolutionException ex)
-            {
-                string hint = declined ? $" Set WebCondenserAllowUnlistedEngines to true in the project, or {EngineResolverOptions.AllowUnlistedVariable}=1 on the machine, to allow it." : string.Empty;
-                Report(new Diagnostic(DiagnosticSeverity.Error, ex.FileMismatch ? DiagnosticCodes.EngineChanged : DiagnosticCodes.EngineMissing, ex.Message + hint));
-                return false;
-            }
+        public void Compiled(CompileResult result) => _task.Report(_directory, result.Entry.OutputFile, result.WrittenFiles, result.Diagnostics);
 
-            Message(MessageImportance.Low, $"WebCondenser: {kind} {engine.Version} ({engine.Source}) {engine.Path}");
-            options.SetEnginePath(kind, engine.Path);
-        }
-
-        return true;
+        public void Bundled(BundleResult result) => _task.Report(_directory, result.Bundle.OutputFileName, result.WrittenFiles, result.Diagnostics);
     }
 
     private void Report(string directory, string output, IReadOnlyList<string> written, IReadOnlyList<Diagnostic> diagnostics)

@@ -43,7 +43,7 @@ public static class ProjectConfigEditor
             File.WriteAllText(file, Starter(Environment.NewLine), Utf8);
             return new ProjectFileEdit(file, true, diagnostics);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, file));
             return new ProjectFileEdit(file, false, diagnostics);
@@ -103,7 +103,7 @@ public static class ProjectConfigEditor
             string item = "{ \"inputFile\": " + Json.Quote(relativeInput!) + ", \"outputFile\": " + Json.Quote(relativeOutput!) + " }";
             return Write(file, "compile", inLegacy, diagnostics, (text, list, newline) => JsonText.AddItem(text, list, item, newline), item);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, file));
             return new ProjectFileEdit(file, false, diagnostics);
@@ -179,7 +179,7 @@ public static class ProjectConfigEditor
                     : JsonText.SetMember(text, entry, "inputFiles", "[\n  " + quoted + "\n]", newline);
             }, bundle);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, file));
             return new ProjectFileEdit(file, false, diagnostics);
@@ -189,7 +189,7 @@ public static class ProjectConfigEditor
     // Changes the list named section, or the old file's root list, and writes the file when the result reads back.
     private static ProjectFileEdit Write(string file, string section, bool inLegacy, List<Diagnostic> diagnostics, Func<string, int, string, string> change, string firstItem)
     {
-        string? original = File.Exists(file) ? ReadText(file) : null;
+        string? original = File.Exists(file) ? TextFile.Read(file) : null;
         string newline = original == null ? Environment.NewLine : JsonText.NewlineOf(original);
         string list = "[\n  " + JsonText.Indent(firstItem, "  ", "\n") + "\n]";
         string text;
@@ -264,11 +264,5 @@ public static class ProjectConfigEditor
         {
             return false;
         }
-    }
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
     }
 }

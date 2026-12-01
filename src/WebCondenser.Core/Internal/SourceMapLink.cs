@@ -30,7 +30,7 @@ internal static class SourceMapLink
                     : ReadFile(Path.Combine(directory, Uri.UnescapeDataString(url).Replace('/', Path.DirectorySeparatorChar)));
                 map = json == null ? null : SourceMap.Parse(json, directory);
             }
-            catch (Exception ex) when (ex is FormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+            catch (Exception ex) when (ex is FormatException || FileProblem.IsOrBadPath(ex))
             {
                 map = null;
             }
@@ -74,14 +74,5 @@ internal static class SourceMapLink
         return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
-    private static string? ReadFile(string file)
-    {
-        if (!File.Exists(file))
-        {
-            return null;
-        }
-
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
-    }
+    private static string? ReadFile(string file) => File.Exists(file) ? TextFile.Read(file) : null;
 }

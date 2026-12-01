@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.VisualStudio.Extensibility;
-using Microsoft.VisualStudio.ProjectSystem.Query;
 
 namespace WebCondenser.Vsix;
 
@@ -16,16 +14,21 @@ internal sealed class SolutionWatcher : IDisposable
 
     private readonly Dictionary<string, ProjectWatcher> _watchers = new Dictionary<string, ProjectWatcher>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _leftAlone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    private readonly VisualStudioExtensibility _extensibility;
-    private readonly ProjectBuilder _builder;
-    private readonly OutputLog _log;
+    private readonly ISolutionInfo _solution;
+    private readonly Func<string, CancellationToken, Task> _build;
+    private readonly ILog _log;
     private Timer? _timer;
     private int _refreshing;
 
-    public SolutionWatcher(VisualStudioExtensibility extensibility, ProjectBuilder builder, OutputLog log)
+    public SolutionWatcher(ISolutionInfo solution, ProjectBuilder builder, ILog log)
+        : this(solution, (directory, token) => builder.BuildAsync(directory, force: false, quiet: true, token), log)
     {
-        _extensibility = extensibility;
-        _builder = builder;
+    }
+
+    internal SolutionWatcher(ISolutionInfo solution, Func<string, CancellationToken, Task> build, ILog log)
+    {
+        _solution = solution;
+        _build = build;
         _log = log;
     }
 
@@ -52,7 +55,7 @@ internal sealed class SolutionWatcher : IDisposable
             {
                 // Said once for each project that is left to the old tools.
                 _leftAlone.RemoveWhere(wanted.Contains);
-                foreach (string directory in directories.Where(d => !wanted.Contains(d) && ProjectWatcher.HasConfig(d) && _leftAlone.Add(d)))
+                foreach (string directory in directories.Where(d => !wanted.Contains(d) && ProjectProcessor.HasConfig(d) && _leftAlone.Add(d)))
                 {
                     _log.Write(
                         $"[{Path.GetFileName(directory)}] not watched: it has no {ProjectSettings.FileName}, so its {BundleConfig.DefaultFileName} and {CompileConfig.DefaultFileName} are left to other tools. " +
@@ -69,7 +72,7 @@ internal sealed class SolutionWatcher : IDisposable
                 {
                     var watcher = new ProjectWatcher(
                         directory,
-                        (_, token) => _builder.BuildAsync(directory, force: false, quiet: true, token),
+                        (_, token) => _build(directory, token),
                         new ProjectWatcherOptions { Error = ex => _log.Write($"[{Path.GetFileName(directory)}] {ex.Message}") });
                     watcher.Start();
                     _watchers.Add(directory, watcher);
@@ -107,10 +110,8 @@ internal sealed class SolutionWatcher : IDisposable
     {
         try
         {
-            IQueryResults<IProjectSnapshot> projects = await _extensibility.Workspaces()
-                .QueryProjectsAsync(p => p.With(x => x.Path), cancellationToken)
-                .ConfigureAwait(false);
-            return projects.Select(p => p.Path).Where(p => !string.IsNullOrEmpty(p) && File.Exists(p)).Select(p => p!).ToList();
+            IReadOnlyList<string> files = await _solution.GetProjectFilesAsync(cancellationToken).ConfigureAwait(false);
+            return files.Where(File.Exists).ToList();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
@@ -134,12 +135,9 @@ internal sealed class SolutionWatcher : IDisposable
 
     private async Task<List<string>> QueryDirectoriesAsync(CancellationToken cancellationToken)
     {
-        IQueryResults<IProjectSnapshot> projects = await _extensibility.Workspaces()
-            .QueryProjectsAsync(p => p.With(x => x.Path), cancellationToken)
-            .ConfigureAwait(false);
-
-        return projects
-            .Select(p => string.IsNullOrEmpty(p.Path) ? null : Path.GetDirectoryName(p.Path))
+        IReadOnlyList<string> files = await _solution.GetProjectFilesAsync(cancellationToken).ConfigureAwait(false);
+        return files
+            .Select(Path.GetDirectoryName)
             .Where(d => d != null && Directory.Exists(d))
             .Select(d => d!)
             .Distinct(StringComparer.OrdinalIgnoreCase)

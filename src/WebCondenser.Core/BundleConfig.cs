@@ -97,10 +97,9 @@ public static class BundleConfig
         string json;
         try
         {
-            using var reader = new StreamReader(configFile, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            json = reader.ReadToEnd();
+            json = TextFile.Read(configFile);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             return new BundleConfigResult(
                 Array.Empty<Bundle>(),

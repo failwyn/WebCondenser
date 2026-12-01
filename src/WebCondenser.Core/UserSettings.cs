@@ -48,13 +48,7 @@ public sealed class UserSettings
 
         try
         {
-            string text;
-            using (var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
-            {
-                text = reader.ReadToEnd();
-            }
-
-            Dictionary<string, object?>? root = Json.Parse(text).AsObject();
+            Dictionary<string, object?>? root = Json.Parse(TextFile.Read(file)).AsObject();
             if (root == null)
             {
                 settings.Error(file, "The file must contain an object.");
@@ -93,7 +87,7 @@ public sealed class UserSettings
         {
             settings._diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.SettingsInvalid, ex.Message, file, ex.Line, ex.Column));
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             settings.Error(file, ex.Message);
         }

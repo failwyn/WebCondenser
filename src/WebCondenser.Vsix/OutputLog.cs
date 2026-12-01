@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.Extensibility.Documents;
 namespace WebCondenser.Vsix;
 
 // Writes to the WebCondenser pane of the Output window, in the order lines were given.
-internal sealed class OutputLog
+internal sealed class OutputLog : ILog
 {
     // Set WEBCONDENSER_LOG to a file path to also keep the lines on disk.
     private readonly string? _file = Environment.GetEnvironmentVariable("WEBCONDENSER_LOG");
@@ -68,7 +68,7 @@ internal sealed class OutputLog
         {
             File.AppendAllText(_file, DateTime.Now.ToString("HH:mm:ss.fff ", CultureInfo.InvariantCulture) + line + Environment.NewLine);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
         }
     }

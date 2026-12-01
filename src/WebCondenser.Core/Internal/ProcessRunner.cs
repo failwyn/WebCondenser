@@ -24,6 +24,10 @@ internal sealed class ProcessResult
 
 internal static class ProcessRunner
 {
+    // What Run throws when the program cannot be started.
+    public static bool IsStartFailure(Exception ex) =>
+        ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is System.IO.IOException;
+
     public static ProcessResult Run(string fileName, string arguments, string? workingDirectory, CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo(fileName, arguments)

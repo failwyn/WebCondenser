@@ -80,45 +80,6 @@ internal sealed class EngineManifest
 
     public static bool IsValidVersion(string version) => VersionPattern.IsMatch(version);
 
-    public static string DefaultVersion(EngineKind kind) =>
-        kind == EngineKind.Sass ? "1.108.2" : kind == EngineKind.LightningCss ? "1.33.0" : "0.28.2";
-
-    public static string DirectoryName(EngineKind kind) =>
-        kind == EngineKind.Sass ? "sass" : kind == EngineKind.LightningCss ? "lightningcss" : "esbuild";
-
-    // The program to start, below the folder for one runtime identifier.
-    public static string ExecutablePath(EngineKind kind) =>
-        kind == EngineKind.Sass ? Path.Combine("src", "dart.exe") : kind == EngineKind.LightningCss ? "lightningcss.exe" : "esbuild.exe";
-
-    // Files, written with forward slashes, without which the engine cannot run.
-    public static string[] RequiredFiles(EngineKind kind) =>
-        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot" } : new[] { ExecutablePath(kind) };
-
-    // What a package carries: the files that run, and the licence where the download has one.
-    public static string[] PackagedFiles(EngineKind kind) =>
-        kind == EngineKind.Sass ? new[] { "src/dart.exe", "src/sass.snapshot", "src/LICENSE" }
-        : kind == EngineKind.LightningCss ? new[] { "lightningcss.exe", "LICENSE" }
-        : new[] { "esbuild.exe" };
-
-    // Folder inside the npm tarball that holds the engine.
-    public static string ArchiveRoot(EngineKind kind) => kind == EngineKind.Sass ? "package/dart-sass/" : "package/";
-
-    public static string PackageName(EngineKind kind, string rid)
-    {
-        if (rid != "win-x64" && rid != "win-arm64")
-        {
-            throw new EngineResolutionException($"No {DirectoryName(kind)} package is known for '{rid}'.");
-        }
-
-        string arch = rid.Substring(4);
-        return kind == EngineKind.Sass ? "sass-embedded-win32-" + arch
-            : kind == EngineKind.LightningCss ? "lightningcss-cli-win32-" + arch + "-msvc"
-            : "@esbuild/win32-" + arch;
-    }
-
-    public static bool IsComplete(EngineKind kind, string folder) =>
-        RequiredFiles(kind).All(f => File.Exists(Path.Combine(folder, f.Replace('/', Path.DirectorySeparatorChar))));
-
     // Highest version first; a pre-release comes after its release.
     public static List<string> NewestFirst(IEnumerable<string> versions) =>
         versions.Distinct(StringComparer.Ordinal).OrderByDescending(v => v, VersionOrder.Instance).ToList();

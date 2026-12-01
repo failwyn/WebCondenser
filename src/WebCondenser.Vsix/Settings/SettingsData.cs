@@ -18,6 +18,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     private readonly IReadOnlyList<string> _directories;
     private readonly EngineVersions _versions;
     private readonly OutputLog _log;
+    private readonly SettingsFiles _files;
     private string _mirror;
     private string _cacheFolder;
     private bool _offline;
@@ -29,13 +30,14 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     private string _status = string.Empty;
     private bool _canCreate;
 
-    public SettingsData(IReadOnlyList<string> directories, string? selectedPath, EngineVersions versions, OutputLog log)
+    public SettingsData(IReadOnlyList<string> directories, string? selectedPath, EngineVersions versions, OutputLog log, SettingsFiles? files = null)
     {
         _directories = directories;
         _versions = versions;
         _log = log;
+        _files = files ?? new SettingsFiles();
 
-        UserSettings user = UserSettings.Load();
+        UserSettings user = _files.LoadUser();
         _mirror = user.MirrorUrl ?? string.Empty;
         _cacheFolder = user.CacheDirectory ?? string.Empty;
         _offline = user.Offline;
@@ -47,11 +49,12 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         }
 
         const string OrPackage = ", or the version in the project's WebCondenser.Build package.";
-        Esbuild = new EngineChoice(EngineKind.Esbuild, "esbuild", $"Default uses {EngineResolver.DefaultVersion(EngineKind.Esbuild)}{OrPackage}", RemoveAsync);
-        Sass = new EngineChoice(EngineKind.Sass, "Dart Sass", $"Default uses {EngineResolver.DefaultVersion(EngineKind.Sass)}{OrPackage}", RemoveAsync);
-        LightningCss = new EngineChoice(EngineKind.LightningCss, "Lightning CSS", "Only fetched by a project that sets autoPrefix or minifies stylesheets with it.", RemoveAsync);
-        Minifiers.Add("esbuild (the default)");
-        Minifiers.Add("Lightning CSS");
+        EngineInfo esbuild = EngineInfo.Of(EngineKind.Esbuild), sass = EngineInfo.Of(EngineKind.Sass), lightning = EngineInfo.Of(EngineKind.LightningCss);
+        Esbuild = new EngineChoice(esbuild.Kind, esbuild.DisplayName, $"Default uses {esbuild.DefaultVersion}{OrPackage}", RemoveAsync);
+        Sass = new EngineChoice(sass.Kind, sass.DisplayName, $"Default uses {sass.DefaultVersion}{OrPackage}", RemoveAsync);
+        LightningCss = new EngineChoice(lightning.Kind, lightning.DisplayName, "Only fetched by a project that sets autoPrefix or minifies stylesheets with it.", RemoveAsync);
+        Minifiers.Add(esbuild.DisplayName + " (the default)");
+        Minifiers.Add(lightning.DisplayName);
 
         _selectedProject = IndexOfProject(selectedPath);
         SaveCommand = new AsyncCommand((_, _, cancellationToken) => SaveAsync(cancellationToken));
@@ -180,9 +183,9 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         Status = found.Select(f => f.Problem).FirstOrDefault(p => p != null) ?? (refresh ? "The version lists were refreshed." : string.Empty);
     }
 
-    private static string DescribeUserSettings(UserSettings user)
+    private string DescribeUserSettings(UserSettings user)
     {
-        string note = $"Yours alone, for every project: kept in {UserSettings.DefaultFile}.";
+        string note = $"Yours alone, for every project: kept in {_files.UserFile}.";
         if (user.HasErrors)
         {
             note += " That file could not be read and is replaced when you save.";
@@ -264,7 +267,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
             Status = $"Removed {engine.Name} {version} from your engine cache ({(freed / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} MB freed). It is downloaded again when a project needs it."
                 + (_versions.WorksOffline ? " Work offline is on, so that will fail until it is turned off." : string.Empty);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is EngineResolutionException)
+        catch (Exception ex) when (FileProblem.Is(ex) || ex is EngineResolutionException)
         {
             Status = $"{engine.Name} {version} could not be removed: {ex.Message} Close anything that is using it and try again.";
         }
@@ -297,29 +300,10 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private Task SaveAsync(CancellationToken cancellationToken)
     {
-        string mirror = Mirror.Trim();
-        string cache = CacheFolder.Trim();
-        if (mirror.Length > 0 && !UserSettings.IsValidMirrorUrl(mirror))
+        string? problem = _files.SaveUser(Mirror, CacheFolder, Offline);
+        if (problem != null)
         {
-            Status = "Not saved: the package source must be an http or https address.";
-            return Task.CompletedTask;
-        }
-
-        if (cache.Length > 0 && !Path.IsPathFullyQualified(Environment.ExpandEnvironmentVariables(cache)))
-        {
-            Status = "Not saved: the engine cache folder must be a full path.";
-            return Task.CompletedTask;
-        }
-
-        try
-        {
-            var user = new UserSettings { MirrorUrl = mirror, CacheDirectory = cache, Offline = Offline };
-            user.OutputFolders.AddRange(UserSettings.Load().OutputFolders);
-            user.Save();
-        }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-        {
-            Status = "Not saved: " + ex.Message;
+            Status = "Not saved: " + problem;
             return Task.CompletedTask;
         }
 

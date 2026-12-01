@@ -18,7 +18,7 @@ internal sealed class App
     public const int Failed = 1;
     public const int BadArguments = 2;
 
-    private static readonly EngineKind[] AllEngines = { EngineKind.Esbuild, EngineKind.Sass, EngineKind.LightningCss };
+    private static readonly EngineKind[] AllEngines = EngineInfo.All.Select(e => e.Kind).ToArray();
 
     private readonly TextWriter _out;
     private readonly TextWriter _error;
@@ -104,61 +104,40 @@ internal sealed class App
             throw new UsageException($"'{target}' is not a target; use for example es2020 or chrome100,firefox100.");
         }
 
-        if (Directory.Exists(path) && !ConfigFiles.Any(f => File.Exists(Path.Combine(path, f))))
+        if (Directory.Exists(path) && !ProjectProcessor.HasConfig(path))
         {
-            Print(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigNotFound, $"There is no {string.Join(", ", ConfigFiles.Take(2))} or {ConfigFiles[2]} in '{path}'."));
-            return Failed;
-        }
-
-        ProjectSettings settings = ProjectSettings.Load(directory);
-        if (settings.HasErrors)
-        {
-            Print(settings.Diagnostics);
+            IReadOnlyList<string> names = ProjectProcessor.ConfigFileNames;
+            Print(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigNotFound, $"There is no {string.Join(", ", names.Take(names.Count - 1))} or {names[names.Count - 1]} in '{path}'."));
             return Failed;
         }
 
         var watch = Stopwatch.StartNew();
-        var options = new ProjectProcessorOptions
+        var options = new ProjectBuildOptions
         {
             Force = command.Has("force"),
             DefaultTarget = command.Get("target"),
             ReportEngineWarnings = command.Has("engine-warnings"),
+            Engines = EngineOptions(command, quiet),
         };
 
-        var resolver = new EngineResolver(EngineOptions(command, quiet));
-        foreach (EngineKind kind in ProjectProcessor.RequiredEngines(path))
+        foreach (EngineKind kind in AllEngines)
         {
-            EngineLocation? engine = await ResolveAsync(resolver, kind, directory, command, cancellationToken).ConfigureAwait(false);
-            if (engine == null)
+            if (command.Get(VersionOption(kind)) is string version)
             {
-                return Failed;
+                options.EngineVersions[kind] = version;
             }
-
-            if (verbose && !quiet)
-            {
-                _out.WriteLine($"{Name(kind)} {engine.Version ?? "(version not recorded)"} from {Describe(engine.Source)}: {engine.Path}");
-            }
-
-            options.SetEnginePath(kind, engine.Path);
         }
 
-        int written = 0;
-        options.Compiled = r =>
+        var host = new BuildHost(this, directory, quiet, verbose);
+        ProjectResult? result = await ProjectBuild.RunAsync(path, host, options, cancellationToken).ConfigureAwait(false);
+        if (result == null)
         {
-            written += r.WrittenFiles.Count;
-            Report(State(r.Success, r.WrittenFiles.Count, r.UpToDate, r.UnchangedFiles.Count, "compiled"), r.Entry.OutputFile, r.WrittenFiles, r.Diagnostics, directory, quiet, verbose);
-        };
-        options.Bundled = r =>
-        {
-            written += r.WrittenFiles.Count;
-            Report(State(r.Success, r.WrittenFiles.Count, r.UpToDate, r.UnchangedFiles.Count, "bundled"), r.Bundle.OutputFileName, r.WrittenFiles, r.Diagnostics, directory, quiet, verbose);
-        };
-
-        ProjectResult result = new ProjectProcessor(options).Process(path, cancellationToken);
-        Print(result.ConfigDiagnostics);
+            return Failed;
+        }
 
         if (!quiet)
         {
+            int written = host.Written;
             List<Diagnostic> all = result.AllDiagnostics.ToList();
             _out.WriteLine(
                 $"{Count(result.Compiled.Count, "stylesheet")}, {Count(result.Bundles.Count, "bundle")}: {Count(written, "file")} written, " +
@@ -349,9 +328,7 @@ internal sealed class App
         return failed ? Failed : Ok;
     }
 
-    private static readonly string[] ConfigFiles = { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, ProjectSettings.FileName };
-
-    private static string Name(EngineKind kind) => kind == EngineKind.Sass ? "sass" : kind == EngineKind.LightningCss ? "lightningcss" : "esbuild";
+    private static string Name(EngineKind kind) => EngineInfo.Of(kind).Name;
 
     private static string VersionOption(EngineKind kind) => Name(kind) + "-version";
 
@@ -381,7 +358,7 @@ internal sealed class App
     {
         switch (arch?.ToLowerInvariant())
         {
-            case null: return new[] { RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64" };
+            case null: return new[] { EngineResolver.CurrentRuntimeIdentifier };
             case "x64": return new[] { "win-x64" };
             case "arm64": return new[] { "win-arm64" };
             case "all": return EngineResolver.SupportedRuntimeIdentifiers.ToArray();
@@ -475,25 +452,72 @@ internal sealed class App
         return Task.FromResult(yes);
     }
 
-    private async Task<EngineLocation?> ResolveAsync(EngineResolver resolver, EngineKind kind, string directory, CommandLine command, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await resolver.ResolveAsync(kind, directory, command.Get(VersionOption(kind)), cancellationToken).ConfigureAwait(false);
-        }
-        catch (EngineResolutionException ex)
-        {
-            PrintEngineError(ex);
-            return null;
-        }
-    }
+    // What to do about a download nobody could approve; empty when that is not what happened.
+    private string EngineHint => _downloadDeclined && _input == null
+        ? $" Pass --allow-unlisted-engines or set {EngineResolverOptions.AllowUnlistedVariable}=1 to allow it."
+        : string.Empty;
 
-    private void PrintEngineError(EngineResolutionException ex)
+    private void PrintEngineError(EngineResolutionException ex) =>
+        Print(new Diagnostic(DiagnosticSeverity.Error, ex.FileMismatch ? DiagnosticCodes.EngineChanged : DiagnosticCodes.EngineMissing, ex.Message + EngineHint));
+
+    // A build's progress as lines on the console.
+    private sealed class BuildHost : IBuildHost
     {
-        string hint = _downloadDeclined && _input == null
-            ? $" Pass --allow-unlisted-engines or set {EngineResolverOptions.AllowUnlistedVariable}=1 to allow it."
-            : string.Empty;
-        Print(new Diagnostic(DiagnosticSeverity.Error, ex.FileMismatch ? DiagnosticCodes.EngineChanged : DiagnosticCodes.EngineMissing, ex.Message + hint));
+        private readonly App _app;
+        private readonly string _directory;
+        private readonly bool _quiet;
+        private readonly bool _verbose;
+
+        public BuildHost(App app, string directory, bool quiet, bool verbose)
+        {
+            _app = app;
+            _directory = directory;
+            _quiet = quiet;
+            _verbose = verbose;
+        }
+
+        public int Written { get; private set; }
+
+        public void Log(string message)
+        {
+            if (!_quiet)
+            {
+                _app._out.WriteLine(message);
+            }
+        }
+
+        public void Report(Diagnostic diagnostic)
+        {
+            bool engine = diagnostic.Code == DiagnosticCodes.EngineMissing || diagnostic.Code == DiagnosticCodes.EngineChanged;
+            _app.Print(engine && _app.EngineHint.Length > 0
+                ? new Diagnostic(diagnostic.Severity, diagnostic.Code, diagnostic.Message + _app.EngineHint, diagnostic.File)
+                : diagnostic);
+        }
+
+        public void EngineFound(EngineLocation engine)
+        {
+            if (_verbose && !_quiet)
+            {
+                _app._out.WriteLine($"{Name(engine.Kind)} {engine.Version ?? "(version not recorded)"} from {Describe(engine.Source)}: {engine.Path}");
+            }
+        }
+
+        public Task<bool> ConfirmDownloadAsync(EngineDownloadRequest request, CancellationToken cancellationToken) =>
+            _app.AskAsync(request, cancellationToken);
+
+        public bool AllowOutput(string file) => true;
+
+        public void Compiled(CompileResult result)
+        {
+            Written += result.WrittenFiles.Count;
+            _app.Report(State(result.Success, result.WrittenFiles.Count, result.UpToDate, result.UnchangedFiles.Count, "compiled"), result.Entry.OutputFile, result.WrittenFiles, result.Diagnostics, _directory, _quiet, _verbose);
+        }
+
+        public void Bundled(BundleResult result)
+        {
+            Written += result.WrittenFiles.Count;
+            _app.Report(State(result.Success, result.WrittenFiles.Count, result.UpToDate, result.UnchangedFiles.Count, "bundled"), result.Bundle.OutputFileName, result.WrittenFiles, result.Diagnostics, _directory, _quiet, _verbose);
+        }
     }
 
     private void Report(string state, string output, IReadOnlyList<string> written, IReadOnlyList<Diagnostic> diagnostics, string directory, bool quiet, bool verbose)

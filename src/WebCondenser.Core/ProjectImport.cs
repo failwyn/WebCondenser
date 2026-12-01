@@ -73,7 +73,7 @@ public static class ProjectImport
 
         try
         {
-            string? targetText = File.Exists(target) ? ReadText(target) : null;
+            string? targetText = File.Exists(target) ? TextFile.Read(target) : null;
             ProjectSettings? existing = targetText == null ? null : ProjectSettings.Parse(targetText, target);
             if (existing != null && existing.HasErrors)
             {
@@ -107,7 +107,7 @@ public static class ProjectImport
                     continue;
                 }
 
-                string text = ReadText(section.SourceFile);
+                string text = TextFile.Read(section.SourceFile);
                 if (!TryExtract(text, section, diagnostics))
                 {
                     continue;
@@ -153,7 +153,7 @@ public static class ProjectImport
 
             CheckProjectFiles(directory, imported, diagnostics);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, target));
         }
@@ -312,7 +312,7 @@ public static class ProjectImport
         {
             foreach (string project in Directory.GetFiles(directory).Where(f => f.EndsWith("proj", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
-                string text = ReadText(project);
+                string text = TextFile.Read(project);
                 List<string> named = names.Where(n => Mentions(text, n)).ToList();
                 if (named.Count > 0)
                 {
@@ -324,7 +324,7 @@ public static class ProjectImport
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
         }
     }
@@ -352,12 +352,6 @@ public static class ProjectImport
         text.Length == 0 ? Array.Empty<string>() : text.Replace("\r\n", "\n").Split('\n');
 
     private static string DetectNewline(string text) => text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
-    }
 
     private sealed class Section
     {

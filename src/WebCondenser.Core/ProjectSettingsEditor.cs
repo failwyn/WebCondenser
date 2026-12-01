@@ -91,7 +91,7 @@ public static class ProjectSettingsEditor
 
         try
         {
-            string? original = File.Exists(file) ? ReadText(file) : null;
+            string? original = File.Exists(file) ? TextFile.Read(file) : null;
             if (original == null && esbuild == null && sass == null && lightning == null && target == null && minifier == null)
             {
                 return new ProjectFileEdit(file, false, diagnostics);
@@ -111,9 +111,9 @@ public static class ProjectSettingsEditor
 
             text = JsonText.SetMember(text, JsonText.SkipTrivia(text, 0), "target", target == null ? null : Json.Quote(target), newline, addFirst: true);
             text = JsonText.SetMember(text, JsonText.SkipTrivia(text, 0), "cssMinifier", minifier == null ? null : Json.Quote(minifier), newline, addFirst: true);
-            text = SetEngine(text, "esbuild", esbuild, newline);
-            text = SetEngine(text, "sass", sass, newline);
-            text = SetEngine(text, "lightningcss", lightning, newline);
+            text = SetEngine(text, EngineInfo.Of(EngineKind.Esbuild).Name, esbuild, newline);
+            text = SetEngine(text, EngineInfo.Of(EngineKind.Sass).Name, sass, newline);
+            text = SetEngine(text, EngineInfo.Of(EngineKind.LightningCss).Name, lightning, newline);
             if (text == original)
             {
                 return new ProjectFileEdit(file, false, diagnostics);
@@ -133,7 +133,7 @@ public static class ProjectSettingsEditor
             File.WriteAllText(file, text, Utf8);
             return new ProjectFileEdit(file, true, diagnostics);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, file));
             return new ProjectFileEdit(file, false, diagnostics);
@@ -157,10 +157,4 @@ public static class ProjectSettingsEditor
 
     private static Diagnostic Error(string file, string message) =>
         new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.SettingsInvalid, message, file);
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
-    }
 }

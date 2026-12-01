@@ -165,7 +165,7 @@ public class SettingsTests
 
         string[] expected = { "1.0.0", "0.28.2", "0.10.0", "0.9.0" };
         CollectionAssert.AreEqual(expected, fromMirror.ToArray());
-        Assert.AreEqual("https://mirror.example/npm/" + EngineManifest.PackageName(EngineKind.Esbuild, Rid).Replace("/", "%2F"), asked.Single().AbsoluteUri);
+        Assert.AreEqual("https://mirror.example/npm/" + EngineInfo.Of(EngineKind.Esbuild).PackageName(Rid).Replace("/", "%2F"), asked.Single().AbsoluteUri);
         CollectionAssert.AreEqual(expected, fromNpm.ToArray());
         Assert.AreEqual(2, npmOnly.Requests);
     }

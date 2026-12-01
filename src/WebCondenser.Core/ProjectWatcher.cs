@@ -22,10 +22,6 @@ public sealed class ProjectWatcher : IDisposable
 {
     private static readonly string[] SourceExtensions = { ".js", ".mjs", ".cjs", ".css", ".scss", ".sass" };
     private static readonly string[] IgnoredFolders = { "node_modules", "bin", "obj", ".git", ".vs" };
-    private static readonly string[] ConfigFiles =
-    {
-        BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, CompileConfig.DefaultsFileName, ProjectSettings.FileName,
-    };
 
     private readonly Func<IReadOnlyCollection<string>, CancellationToken, Task> _build;
     private readonly ProjectWatcherOptions _options;
@@ -48,10 +44,6 @@ public sealed class ProjectWatcher : IDisposable
     }
 
     public string ProjectDirectory { get; }
-
-    // True for a folder that holds any of the config files.
-    public static bool HasConfig(string directory) =>
-        ConfigFiles.Any(f => f != CompileConfig.DefaultsFileName && File.Exists(Path.Combine(directory, f)));
 
     public void Start()
     {
@@ -118,7 +110,7 @@ public sealed class ProjectWatcher : IDisposable
             return false;
         }
 
-        if (parts.Length == 1 && ConfigFiles.Contains(parts[0], StringComparer.OrdinalIgnoreCase))
+        if (parts.Length == 1 && ProjectProcessor.IsConfigFileName(parts[0]))
         {
             // The outputs are whatever the config says, so they are read again.
             lock (_gate)
@@ -142,7 +134,7 @@ public sealed class ProjectWatcher : IDisposable
                 {
                     _outputs = new HashSet<string>(ProjectProcessor.Outputs(ProjectDirectory), PathUtil.PathComparer);
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+                catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
                 {
                     _outputs = new HashSet<string>(PathUtil.PathComparer);
                 }

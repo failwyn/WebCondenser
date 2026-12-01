@@ -97,11 +97,7 @@ internal static class CssUrlRewriter
             string? relative = PathUtil.GetRelativePath(outputDirectory, absolute);
             return relative == null ? null : relative + suffix;
         }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-        catch (NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsBadPath(ex))
         {
             return null;
         }

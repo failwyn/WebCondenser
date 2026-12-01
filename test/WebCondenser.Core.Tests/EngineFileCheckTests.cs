@@ -27,7 +27,7 @@ public class EngineFileCheckTests
 
     private static EngineManifest Knowing(string content) => new EngineManifest(new[]
     {
-        new EngineRelease(EngineKind.Esbuild, Version, Rid, EngineManifest.PackageName(EngineKind.Esbuild, Rid), "sha512-unused", "esbuild.exe=" + Sha256(content)),
+        new EngineRelease(EngineKind.Esbuild, Version, Rid, EngineInfo.Of(EngineKind.Esbuild).PackageName(Rid), "sha512-unused", "esbuild.exe=" + Sha256(content)),
     });
 
     [TestMethod]
@@ -66,7 +66,7 @@ public class EngineFileCheckTests
             integrity = "sha512-" + Convert.ToBase64String(sha.ComputeHash(tarball));
         }
 
-        string package = EngineManifest.PackageName(EngineKind.Esbuild, Rid);
+        string package = EngineInfo.Of(EngineKind.Esbuild).PackageName(Rid);
         var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Esbuild, Version, Rid, package, integrity) });
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = new FakeHttpHandler(_ => FakeHttpHandler.Bytes(tarball)) };
         var resolver = new EngineResolver(options, manifest);

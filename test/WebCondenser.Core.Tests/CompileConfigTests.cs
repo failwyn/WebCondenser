@@ -291,7 +291,7 @@ public class CompileConfigTests
             integrity = "sha512-" + System.Convert.ToBase64String(sha.ComputeHash(tarball));
         }
 
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineManifest.PackageName(EngineKind.Sass, Rid), integrity) });
+        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineInfo.Of(EngineKind.Sass).PackageName(Rid), integrity) });
         var requested = new List<string>();
         var options = new EngineResolverOptions
         {
@@ -311,7 +311,7 @@ public class CompileConfigTests
         Assert.AreEqual(temp.File($"cache/sass/9.9.9/{Rid}/src/dart.exe"), first.Path);
         Assert.AreEqual("snapshot", temp.Read($"cache/sass/9.9.9/{Rid}/src/sass.snapshot"));
         Assert.AreEqual(EngineSource.Cache, second.Source);
-        string package = EngineManifest.PackageName(EngineKind.Sass, Rid);
+        string package = EngineInfo.Of(EngineKind.Sass).PackageName(Rid);
         CollectionAssert.AreEqual(new[] { $"https://registry.npmjs.org/{package}/-/{package}-9.9.9.tgz" }, requested);
     }
 

@@ -96,7 +96,7 @@ public static class ProjectPackageEditor
             Write(file, changed, project.HasBom);
             return new ProjectFileEdit(file, true, diagnostics);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, file));
             return new ProjectFileEdit(file, false, diagnostics);

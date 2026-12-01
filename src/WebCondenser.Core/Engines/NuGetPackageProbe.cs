@@ -45,7 +45,7 @@ internal sealed class BuildPackage
             }
         }
 
-        versions[EngineManifest.DirectoryName(kind)] = version;
+        versions[EngineInfo.Of(kind).Name] = version;
         string body = string.Join(", ", versions.Select(v => Json.Quote(v.Key) + ": " + Json.Quote(v.Value)));
         File.WriteAllText(file, "{ " + body + " }" + Environment.NewLine);
     }
@@ -61,7 +61,7 @@ internal sealed class BuildPackage
 
         try
         {
-            return Json.Parse(File.ReadAllText(file)).AsObject()?.GetString(EngineManifest.DirectoryName(kind));
+            return Json.Parse(File.ReadAllText(file)).AsObject()?.GetString(EngineInfo.Of(kind).Name);
         }
         catch (Exception ex) when (ex is IOException || ex is FormatException)
         {
@@ -81,7 +81,7 @@ internal static class NuGetPackageProbe
         {
             return FromAssetsFile(projectDirectory) ?? FromPackagesConfig(projectDirectory);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is FormatException || ex is System.Xml.XmlException)
+        catch (Exception ex) when (FileProblem.Is(ex) || ex is FormatException || ex is System.Xml.XmlException)
         {
             return null;
         }

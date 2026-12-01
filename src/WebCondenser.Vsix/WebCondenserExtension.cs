@@ -30,7 +30,10 @@ internal sealed class WebCondenserExtension : Extension
     {
         base.InitializeServices(serviceCollection);
         serviceCollection.AddSingleton<OutputLog>();
-        serviceCollection.AddSingleton<EngineProvider>();
+        serviceCollection.AddSingleton<ILog>(services => services.GetRequiredService<OutputLog>());
+        serviceCollection.AddSingleton<IUserPrompt, ShellPrompt>();
+        serviceCollection.AddSingleton<ISolutionInfo, SolutionQuery>();
+        serviceCollection.AddSingleton<DownloadConsent>();
         serviceCollection.AddSingleton<OutputGuard>();
         serviceCollection.AddSingleton<ProjectBuilder>();
         serviceCollection.AddSingleton<SolutionWatcher>();

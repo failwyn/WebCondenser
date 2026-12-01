@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using WebCondenser.Engines;
 using WebCondenser.Internal;
 
 namespace WebCondenser;
@@ -116,7 +117,7 @@ public sealed class BundleProcessor
         {
             ProcessCore(bundle, settings, result, cancellationToken);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is FormatException)
+        catch (Exception ex) when (FileProblem.Is(ex) || ex is FormatException)
         {
             result.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, $"{bundle.OutputFileName}: {ex.Message}", bundle.ConfigFile));
         }
@@ -262,7 +263,7 @@ public sealed class BundleProcessor
         var sb = new StringBuilder();
         foreach (string input in inputs)
         {
-            string content = ReadText(input);
+            string content = TextFile.Read(input);
             if (adjust && input.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
             {
                 content = CssUrlRewriter.Apply(content, CssUrlRewriter.GetEdits(content, Path.GetDirectoryName(input)!, outputDirectory));
@@ -294,7 +295,7 @@ public sealed class BundleProcessor
         string? engine = lightning ? _options.LightningCssPath : _options.EsbuildPath;
         if (string.IsNullOrEmpty(engine) || !File.Exists(engine))
         {
-            string name = lightning ? "Lightning CSS" : "esbuild";
+            string name = EngineInfo.Of(lightning ? EngineKind.LightningCss : EngineKind.Esbuild).DisplayName;
             result.Add(new Diagnostic(
                 DiagnosticSeverity.Error,
                 DiagnosticCodes.EngineMissing,
@@ -309,26 +310,15 @@ public sealed class BundleProcessor
         Directory.CreateDirectory(temp);
         try
         {
-            var runner = new EsbuildRunner(lightning ? string.Empty : engine!);
-            EngineRunResult run = lightning
-                ? new LightningCssRunner(engine!).Minify(
-                    inputs,
-                    temp,
-                    CssMinifier.ToBrowsers(esbuildSettings.Target),
-                    esbuildSettings.MinifyWhitespace,
-                    esbuildSettings.KeepLegalComments,
-                    bundle.SourceMap,
-                    cancellationToken)
-                : runner.Minify(
-                    inputs,
-                    bundle.BaseDirectory,
-                    temp,
-                    esbuildSettings,
-                    bundle.Kind == AssetKind.Css,
-                    bundle.SourceMap,
-                    _options.ReportEngineWarnings,
-                    cancellationToken);
+            IMinifier minifier = lightning ? new LightningCssRunner(engine!) : new EsbuildRunner(engine!);
+            var request = new MinifyRequest(inputs, bundle.BaseDirectory, temp, esbuildSettings)
+            {
+                Css = bundle.Kind == AssetKind.Css,
+                SourceMap = bundle.SourceMap,
+                ReportWarnings = _options.ReportEngineWarnings,
+            };
 
+            EngineRunResult run = minifier.Minify(request, cancellationToken);
             result.DiagnosticList.AddRange(run.Diagnostics);
             if (!run.Success)
             {
@@ -339,17 +329,6 @@ public sealed class BundleProcessor
                 }
 
                 return;
-            }
-
-            // A target below the scripts' own syntax would put esbuild's helpers in the global scope.
-            if (bundle.Kind == AssetKind.JavaScript && esbuildSettings.Target != EsbuildSettings.DefaultTarget)
-            {
-                List<Diagnostic> lowered = runner.FindInjectedHelpers(inputs, bundle.BaseDirectory, Path.Combine(temp, "probe"), esbuildSettings.Target, cancellationToken);
-                if (lowered.Count > 0)
-                {
-                    result.DiagnosticList.AddRange(lowered);
-                    return;
-                }
             }
 
             string content = Join(bundle, inputs, run.Parts, minFile, out SourceMap? map);
@@ -367,10 +346,7 @@ public sealed class BundleProcessor
             {
                 Directory.Delete(temp, recursive: true);
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (FileProblem.Is(ex))
             {
             }
         }
@@ -585,12 +561,6 @@ public sealed class BundleProcessor
         result.AddFile(file, OutputWriter.Write(file, content, touchWhenUnchanged));
 
     private static byte[] Encode(Bundle bundle, string text) => OutputWriter.Encode(text, bundle.Utf8Identifier);
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
-    }
 
     private static Diagnostic Warning(Bundle bundle, string code, string message) =>
         new Diagnostic(DiagnosticSeverity.Warning, code, $"{bundle.OutputFileName}: {message}", bundle.ConfigFile);

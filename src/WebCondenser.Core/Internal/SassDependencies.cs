@@ -35,7 +35,7 @@ internal static class SassDependencies
             {
                 text = StripComments(File.ReadAllText(file));
             }
-            catch (IOException)
+            catch (Exception ex) when (FileProblem.Is(ex))
             {
                 complete = false;
                 continue;
@@ -108,7 +108,7 @@ internal static class SassDependencies
             {
                 path = Path.GetFullPath(Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar)));
             }
-            catch (ArgumentException)
+            catch (Exception ex) when (FileProblem.IsBadPath(ex))
             {
                 continue;
             }

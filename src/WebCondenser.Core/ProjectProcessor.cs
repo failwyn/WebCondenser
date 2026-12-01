@@ -121,6 +121,18 @@ public sealed class ProjectProcessor
         });
     }
 
+    // The files that say what a project builds.
+    public static IReadOnlyList<string> ConfigFileNames { get; } =
+        new[] { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, ProjectSettings.FileName };
+
+    // True for a folder that holds one of the config files.
+    public static bool HasConfig(string directory) => ConfigFileNames.Any(f => File.Exists(Path.Combine(directory, f)));
+
+    // True for the name of a config file or of the compile defaults that go with one.
+    public static bool IsConfigFileName(string name) =>
+        string.Equals(name, CompileConfig.DefaultsFileName, StringComparison.OrdinalIgnoreCase) ||
+        ConfigFileNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+
     // The engines a build of this path will run.
     public static IReadOnlyCollection<EngineKind> RequiredEngines(string path)
     {
@@ -161,7 +173,7 @@ public sealed class ProjectProcessor
             {
                 files.UnionWith(CompileProcessor.GeneratedFiles(entry));
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (FileProblem.Is(ex))
             {
             }
         }
@@ -172,7 +184,7 @@ public sealed class ProjectProcessor
             {
                 files.UnionWith(BundleProcessor.GeneratedFiles(bundle, InputResolver.Resolve(bundle).Files));
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (FileProblem.Is(ex))
             {
             }
         }
@@ -247,7 +259,7 @@ public sealed class ProjectProcessor
         {
             deleted.AddRange(clean());
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, $"{output}: {ex.Message}", configFile));
         }

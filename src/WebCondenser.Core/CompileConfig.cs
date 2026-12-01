@@ -79,14 +79,14 @@ public static class CompileConfig
         object? root;
         try
         {
-            root = Json.Parse(ReadText(configFile));
+            root = Json.Parse(TextFile.Read(configFile));
         }
         catch (JsonParseException ex)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile, ex.Line, ex.Column));
             return new CompileConfigResult(Array.Empty<CompileEntry>(), diagnostics, configFile, settings);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile));
             return new CompileConfigResult(Array.Empty<CompileEntry>(), diagnostics, configFile, settings);
@@ -119,14 +119,14 @@ public static class CompileConfig
 
         try
         {
-            return Json.Parse(ReadText(file)).AsObject();
+            return Json.Parse(TextFile.Read(file)).AsObject();
         }
         catch (JsonParseException ex)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, file, ex.Line, ex.Column));
             return null;
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, file));
             return null;
@@ -203,11 +203,5 @@ public static class CompileConfig
         }
 
         return value is string s && bool.TryParse(s, out bool parsed) ? parsed : defaultValue;
-    }
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
     }
 }

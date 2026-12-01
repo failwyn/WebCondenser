@@ -68,7 +68,7 @@ public sealed class CompileProcessor
         {
             ProcessCore(entry, result, cancellationToken);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (FileProblem.Is(ex))
         {
             result.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, $"{entry.OutputFile}: {ex.Message}", entry.ConfigFile));
         }
@@ -212,7 +212,7 @@ public sealed class CompileProcessor
             string css;
             if (lightning == null)
             {
-                css = ReadText(temp);
+                css = TextFile.Read(temp);
                 int map = options.SourceMap ? css.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal) : -1;
                 int end = map < 0 ? -1 : css.IndexOf("*/", map, StringComparison.Ordinal);
                 if (end >= 0)
@@ -247,10 +247,7 @@ public sealed class CompileProcessor
                 {
                     File.Delete(file);
                 }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
+                catch (Exception ex) when (FileProblem.Is(ex))
                 {
                 }
             }
@@ -260,7 +257,7 @@ public sealed class CompileProcessor
     // Adds the vendor prefixes to what Sass wrote, then puts back the comments and the way to the Sass files, which Lightning CSS drops.
     private static string? Prefix(string lightning, string temp, string prefixed, string output, SassOptions options, CompileResult result, CancellationToken cancellationToken)
     {
-        string compiled = ReadText(temp);
+        string compiled = TextFile.Read(temp);
         SourceMap? origin = null;
         int link = compiled.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal);
         if (link >= 0)
@@ -286,7 +283,7 @@ public sealed class CompileProcessor
             return null;
         }
 
-        string css = ReadText(prefixed);
+        string css = TextFile.Read(prefixed);
         int own = css.LastIndexOf("/*# sourceMappingURL=", StringComparison.Ordinal);
         if (own >= 0)
         {
@@ -295,7 +292,7 @@ public sealed class CompileProcessor
 
         // Its map says where each rule came from, which is also where each comment belongs.
         string mapFile = prefixed + ".map";
-        SourceMap step = File.Exists(mapFile) ? SourceMap.Parse(ReadText(mapFile), folder) : new SourceMap();
+        SourceMap step = File.Exists(mapFile) ? SourceMap.Parse(TextFile.Read(mapFile), folder) : new SourceMap();
         css = CssComments.Restore(css, CssComments.Find(compiled), step);
         if (origin == null)
         {
@@ -363,12 +360,6 @@ public sealed class CompileProcessor
 
         // A reference that could not be followed might hide a newer file.
         return complete && files.All(f => File.GetLastWriteTimeUtc(f) < written);
-    }
-
-    private static string ReadText(string file)
-    {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
     }
 
     private static Diagnostic Warning(CompileEntry entry, string code, string message) =>

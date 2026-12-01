@@ -51,7 +51,7 @@ internal static class PathUtil
         {
             return Path.GetFullPath(Path.Combine(baseDirectory, normalized));
         }
-        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsBadPath(ex))
         {
             // A name from a config file that no path can have is a problem with that file, not with the program.
             throw new IOException($"'{relativePath}' cannot be used as a path.", ex);
@@ -152,13 +152,7 @@ internal static class PathUtil
                     return current;
                 }
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-            catch (ArgumentException)
+            catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
             {
             }
 

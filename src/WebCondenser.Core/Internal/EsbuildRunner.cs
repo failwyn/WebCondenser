@@ -20,7 +20,7 @@ internal sealed class EngineRunResult
 }
 
 // Minifies each input on its own; esbuild never bundles them.
-internal sealed class EsbuildRunner
+internal sealed class EsbuildRunner : IMinifier
 {
     // Windows rejects command lines longer than 32,767 characters.
     private const int MaxCommandLine = 30000;
@@ -44,28 +44,31 @@ internal sealed class EsbuildRunner
         return result.Output.Trim();
     }
 
-    public EngineRunResult Minify(
-        IReadOnlyList<string> inputs,
-        string workingDirectory,
-        string outputDirectory,
-        EsbuildSettings settings,
-        bool css,
-        bool sourceMap,
-        bool reportWarnings,
-        CancellationToken cancellationToken)
+    public EngineRunResult Minify(MinifyRequest request, CancellationToken cancellationToken)
     {
-        var flags = new List<string>(settings.ToArguments());
-        if (sourceMap)
+        var flags = new List<string>(request.Settings.ToArguments());
+        if (request.SourceMap)
         {
             flags.Add("--sourcemap=external");
             flags.Add("--sources-content=false");
         }
 
-        return Execute(inputs, workingDirectory, outputDirectory, flags, css, reportWarnings, cancellationToken);
+        EngineRunResult result = Execute(request.Inputs, request.WorkingDirectory, request.OutputDirectory, flags, request.Css, request.ReportWarnings, cancellationToken);
+
+        // A target below the scripts' own syntax would put esbuild's helpers in the global scope.
+        string target = request.Settings.Target;
+        if (result.Success && !request.Css && target != EsbuildSettings.DefaultTarget)
+        {
+            List<Diagnostic> lowered = FindInjectedHelpers(request.Inputs, request.WorkingDirectory, Path.Combine(request.OutputDirectory, "probe"), target, cancellationToken);
+            result.Diagnostics.AddRange(lowered);
+            result.Success = lowered.Count == 0;
+        }
+
+        return result;
     }
 
     // Finds inputs esbuild would rewrite with global helper functions because the target is too low.
-    public List<Diagnostic> FindInjectedHelpers(
+    private List<Diagnostic> FindInjectedHelpers(
         IReadOnlyList<string> inputs,
         string workingDirectory,
         string probeDirectory,
@@ -174,7 +177,7 @@ internal sealed class EsbuildRunner
         {
             process = ProcessRunner.Run(_executable, entries.ToString() + common, workingDirectory, cancellationToken);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException)
+        catch (Exception ex) when (ProcessRunner.IsStartFailure(ex))
         {
             result.Success = false;
             result.Diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineFailed, $"Could not run esbuild ({_executable}): {ex.Message}"));
@@ -251,11 +254,7 @@ internal sealed class EsbuildRunner
         {
             return Path.GetFullPath(Path.Combine(workingDirectory, path));
         }
-        catch (ArgumentException)
-        {
-            return path;
-        }
-        catch (NotSupportedException)
+        catch (Exception ex) when (FileProblem.IsBadPath(ex))
         {
             return path;
         }
