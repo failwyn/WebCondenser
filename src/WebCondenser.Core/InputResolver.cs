@@ -43,12 +43,18 @@ public static class InputResolver
             int star = pattern.IndexOf('*');
             if (star >= 0)
             {
+                Glob? glob = Glob.TryCreate(pattern);
+                if (glob == null)
+                {
+                    diagnostics?.Add(NotAPattern(bundle, input));
+                    continue;
+                }
+
                 int lastSlash = pattern.LastIndexOf('/', star);
                 string searchDirectory = PathUtil.Resolve(folder, lastSlash < 0 ? string.Empty : pattern.Substring(0, lastSlash + 1));
                 var matches = new List<string>();
                 if (Directory.Exists(searchDirectory))
                 {
-                    var glob = new Glob(pattern);
                     foreach (string file in Directory.EnumerateFiles(searchDirectory, "*", SearchOption.AllDirectories))
                     {
                         if (firstExtension.Length > 0 &&
@@ -108,7 +114,13 @@ public static class InputResolver
 
         foreach (string input in bundle.InputFiles.Where(f => f.StartsWith("!", StringComparison.Ordinal)))
         {
-            var glob = new Glob(input.Substring(1));
+            Glob? glob = Glob.TryCreate(input.Substring(1));
+            if (glob == null)
+            {
+                diagnostics?.Add(NotAPattern(bundle, input));
+                continue;
+            }
+
             files = files.Where(f =>
             {
                 string? relative = PathUtil.GetRelativePath(folder, f);
@@ -137,6 +149,13 @@ public static class InputResolver
 
         return new ResolvedInputs(existing, missing);
     }
+
+    private static Diagnostic NotAPattern(Bundle bundle, string input) =>
+        new Diagnostic(
+            DiagnosticSeverity.Error,
+            DiagnosticCodes.PatternInvalid,
+            $"{bundle.OutputFileName}: '{input}' is not a pattern that can be read. Check its brackets and ranges.",
+            bundle.ConfigFile);
 
     private static bool Same(string a, string b) => string.Equals(a, b, PathUtil.PathComparison);
 

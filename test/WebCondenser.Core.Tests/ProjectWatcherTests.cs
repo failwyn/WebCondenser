@@ -135,6 +135,21 @@ public class ProjectWatcherTests
     }
 
     [TestMethod]
+    public void A_config_that_cannot_be_read_does_not_stop_the_watcher()
+    {
+        using TempDir temp = NewProject();
+        using ProjectWatcher watcher = NewWatcher(temp, new Recorder());
+
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""js/all.js"", ""inputFiles"": [ ""js/[z-a]*.js"" ] } ]");
+        Assert.IsTrue(watcher.IsRelevant(temp.File("bundleconfig.json")));
+        Assert.IsTrue(watcher.IsRelevant(temp.File("js/one.js")));
+
+        temp.Write("bundleconfig.json", "[ { \"outputFileName\": \"js/a\\u0000ll.js\", \"inputFiles\": [ \"js/one.js\" ] } ]");
+        Assert.IsTrue(watcher.IsRelevant(temp.File("bundleconfig.json")));
+        Assert.IsTrue(watcher.IsRelevant(temp.File("js/one.js")));
+    }
+
+    [TestMethod]
     public void A_burst_of_changes_asks_for_one_build()
     {
         using TempDir temp = NewProject();

@@ -209,7 +209,7 @@ public sealed class ProjectProcessor
 
         foreach (Bundle bundle in work.Bundles)
         {
-            Delete(() => BundleProcessor.Clean(bundle), bundle.OutputFileName, bundle.ConfigFile, deleted, diagnostics);
+            Delete(() => BundleProcessor.Clean(bundle, diagnostics), bundle.OutputFileName, bundle.ConfigFile, deleted, diagnostics);
         }
 
         foreach (CompileEntry entry in work.Entries)

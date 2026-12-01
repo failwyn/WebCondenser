@@ -125,7 +125,7 @@ Each item of `inputFiles` is one of these:
 | A pattern | `wwwroot/js/**/*.js` | Every match, in alphabetical order. Patterns understand `*`, `**`, `?`, `[abc]` and `{a,b}`. Only files with the same extension as the first item of the list are taken. |
 | An exclusion | `!wwwroot/js/**/*.min.js` | Removes every match from the list, wherever the exclusion is written. |
 
-A file is taken once, at the first place it appears. The bundle's own output is never an input. A file that does not exist is skipped with a warning.
+A file is taken once, at the first place it appears. The bundle's own output is never an input. A file that does not exist is skipped with a warning. A pattern that cannot be read, such as a range written backwards (`[z-a]`), is an error, and the bundle is not written.
 
 ### Entries that are skipped
 

@@ -142,7 +142,7 @@ public sealed class ProjectWatcher : IDisposable
                 {
                     _outputs = new HashSet<string>(ProjectProcessor.Outputs(ProjectDirectory), PathUtil.PathComparer);
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
                 {
                     _outputs = new HashSet<string>(PathUtil.PathComparer);
                 }

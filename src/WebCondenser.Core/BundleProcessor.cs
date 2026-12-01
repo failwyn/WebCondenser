@@ -120,7 +120,9 @@ public sealed class BundleProcessor
     }
 
     // Deletes a bundle's generated files, never an input.
-    public static IReadOnlyList<string> Clean(Bundle bundle)
+    public static IReadOnlyList<string> Clean(Bundle bundle) => Clean(bundle, null);
+
+    internal static IReadOnlyList<string> Clean(Bundle bundle, ICollection<Diagnostic>? diagnostics)
     {
         var deleted = new List<string>();
 
@@ -130,7 +132,20 @@ public sealed class BundleProcessor
             return deleted;
         }
 
-        IReadOnlyList<string> inputs = InputResolver.Resolve(bundle).Files;
+        var problems = new List<Diagnostic>();
+        IReadOnlyList<string> inputs = InputResolver.Resolve(bundle, problems).Files;
+
+        // Without the full input list, a file to delete could be a source.
+        if (problems.Any(p => p.Severity == DiagnosticSeverity.Error))
+        {
+            foreach (Diagnostic problem in problems.Where(p => p.Severity == DiagnosticSeverity.Error))
+            {
+                diagnostics?.Add(problem);
+            }
+
+            return deleted;
+        }
+
         string[] candidates =
         {
             bundle.OutputFile, bundle.OutputFile + ".gz", bundle.MinFile, bundle.MinFile + ".map", bundle.MinFile + ".gz",
@@ -161,6 +176,13 @@ public sealed class BundleProcessor
         }
 
         IReadOnlyList<string> inputs = InputResolver.Resolve(bundle, result.DiagnosticList).Files;
+
+        // A pattern that cannot be read would leave files out of the bundle.
+        if (!result.Success)
+        {
+            return;
+        }
+
         if (inputs.Count == 0)
         {
             result.Add(Warning(bundle, DiagnosticCodes.NoInputs, "none of the input files exist; nothing was written."));

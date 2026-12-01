@@ -24,6 +24,19 @@ internal sealed class Glob
         _regex = new Regex(sb.ToString(), options);
     }
 
+    // Null for a pattern that cannot be read, such as a range written backwards.
+    public static Glob? TryCreate(string pattern)
+    {
+        try
+        {
+            return new Glob(pattern);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     public bool IsMatch(string relativePath) => _regex.IsMatch(relativePath.Replace('\\', '/'));
 
     private static void Append(StringBuilder sb, string p, bool atSegmentStart)

@@ -109,6 +109,43 @@ public class InputResolverTests
     }
 
     [TestMethod]
+    public void A_pattern_that_cannot_be_read_is_an_error_and_matches_nothing()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "a");
+        temp.Write("js/b.js", "b");
+        var diagnostics = new List<Diagnostic>();
+
+        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/a.js", "js/[z-a]*.js", "!js/[9-0]*"), diagnostics);
+
+        CollectionAssert.AreEqual(new[] { "js/a.js" }, Names(temp, inputs.Files));
+        Assert.HasCount(2, diagnostics);
+        Assert.IsTrue(diagnostics.All(d => d.Code == DiagnosticCodes.PatternInvalid && d.Severity == DiagnosticSeverity.Error));
+        StringAssert.Contains(diagnostics[0].Message, "'js/[z-a]*.js'");
+        StringAssert.Contains(diagnostics[1].Message, "'!js/[9-0]*'");
+        Assert.AreEqual(temp.File("bundleconfig.json"), diagnostics[0].File);
+    }
+
+    [TestMethod]
+    public void A_bundle_with_a_pattern_that_cannot_be_read_is_not_written_or_cleaned()
+    {
+        using var temp = new TempDir();
+        temp.Write("js/a.js", "a");
+        temp.Write("out/all.js", "what an earlier build wrote");
+        temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""out/all.js"", ""inputFiles"": [ ""js/a.js"", ""js/[z-a]*.js"" ], ""minify"": { ""enabled"": false } } ]");
+
+        ProjectResult built = new ProjectProcessor().Process(temp.Path);
+        CleanResult cleaned = ProjectProcessor.Clean(temp.Path);
+
+        Assert.IsFalse(built.Success);
+        Assert.AreEqual(DiagnosticCodes.PatternInvalid, built.AllDiagnostics.Single().Code);
+        Assert.IsFalse(cleaned.Success);
+        Assert.AreEqual(DiagnosticCodes.PatternInvalid, cleaned.Diagnostics.Single().Code);
+        Assert.IsEmpty(cleaned.DeletedFiles);
+        Assert.AreEqual("what an earlier build wrote", temp.Read("out/all.js"));
+    }
+
+    [TestMethod]
     public void Files_are_returned_as_spelled_on_disk()
     {
         if (Path.DirectorySeparatorChar != '\\')
