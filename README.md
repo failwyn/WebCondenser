@@ -30,7 +30,7 @@ Pick the parts you need. They work together. During the alpha the two NuGet pack
 dotnet add package WebCondenser.Build --prerelease
 ```
 
-In Visual Studio, right-click the project and choose **WebCondenser > Compile on Build** to do the same.
+In Visual Studio, right-click the project and choose **WebCondenser > Enable Compile on Build** to do the same. **Disable Compile on Build**, in the same place once the package is there, takes it out again.
 
 **Command-line tool.** It needs the .NET 10 runtime or later:
 

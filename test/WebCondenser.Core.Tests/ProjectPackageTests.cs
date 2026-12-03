@@ -168,6 +168,106 @@ public class ProjectPackageTests
     }
 
     [TestMethod]
+    public void Taking_the_package_out_again_leaves_the_file_as_it_was()
+    {
+        using var temp = new TempDir();
+        var layouts = new[]
+        {
+            Lines("<Project Sdk=\"Microsoft.NET.Sdk.Web\">", "", "  <PropertyGroup>", "    <TargetFramework>net10.0</TargetFramework>", "  </PropertyGroup>", "", "</Project>"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n",
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n\t<ItemGroup>\n\t\t<PackageReference Include=\"First\" Version=\"1.0.0\" />\n\t\t<ProjectReference Include=\"..\\Lib\\Lib.csproj\" />\n\t</ItemGroup>\n</Project>\n",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><PackageReference Include=\"First\" Version=\"1.0.0\" /></ItemGroup></Project>",
+        };
+
+        for (var i = 0; i < layouts.Length; i++)
+        {
+            var project = temp.Write($"App{i}.csproj", layouts[i]);
+            Assert.IsTrue(ProjectPackageEditor.AddReference(project, Id, "1.2.3").Changed, $"layout {i}");
+
+            var edit = ProjectPackageEditor.RemoveReference(project, Id);
+
+            Assert.IsTrue(edit.Changed, $"layout {i}");
+            Assert.IsTrue(edit.Success, $"layout {i}");
+            Assert.AreEqual(layouts[i], temp.Read($"App{i}.csproj"), $"layout {i}");
+            Assert.IsNull(ProjectPackageEditor.FindReference(project, Id), $"layout {i}");
+        }
+
+        var marked = temp.File("Marked.csproj");
+        File.WriteAllText(marked, layouts[0], new UTF8Encoding(true));
+        ProjectPackageEditor.AddReference(marked, Id, "1.2.3");
+        ProjectPackageEditor.RemoveReference(marked, Id);
+        CollectionAssert.AreEqual(new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(layouts[0])).ToArray(), File.ReadAllBytes(marked));
+    }
+
+    [TestMethod]
+    public void Only_the_package_is_taken_out()
+    {
+        using var temp = new TempDir();
+        var project = temp.Write("App.csproj", Lines(
+            "<Project Sdk=\"Microsoft.NET.Sdk\">",
+            "  <ItemGroup>",
+            "    <!-- <PackageReference Include=\"WebCondenser.Build\" Version=\"0.0.1\" /> -->",
+            "    <PackageReference Include=\"WebCondenser.Build\" Version=\"1.2.3\">",
+            "      <PrivateAssets>all</PrivateAssets>",
+            "    </PackageReference>",
+            "  </ItemGroup>",
+            "  <ItemGroup Condition=\"'$(Configuration)' == 'Release'\">",
+            "    <PackageReference Include=\"webcondenser.build\" Version=\"1.2.3\" /><PackageReference Include=\"Other\" Version=\"1.0.0\" />",
+            "  </ItemGroup>",
+            "</Project>"));
+
+        var edit = ProjectPackageEditor.RemoveReference(project, Id);
+
+        Assert.IsTrue(edit.Changed);
+        Assert.AreEqual(
+            Lines(
+                "<Project Sdk=\"Microsoft.NET.Sdk\">",
+                "  <ItemGroup>",
+                "    <!-- <PackageReference Include=\"WebCondenser.Build\" Version=\"0.0.1\" /> -->",
+                "  </ItemGroup>",
+                "  <ItemGroup Condition=\"'$(Configuration)' == 'Release'\">",
+                "    <PackageReference Include=\"Other\" Version=\"1.0.0\" />",
+                "  </ItemGroup>",
+                "</Project>"),
+            temp.Read("App.csproj"));
+        Assert.IsNull(ProjectPackageEditor.FindReference(project, Id));
+    }
+
+    [TestMethod]
+    public void What_cannot_be_taken_out_is_left_as_it_is()
+    {
+        using var temp = new TempDir();
+        var updated = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Update=\"WebCondenser.Build\" PrivateAssets=\"all\" />\n  </ItemGroup>\n</Project>\n";
+        var classic = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Project ToolsVersion=\"15.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\r\n  <ItemGroup>\r\n    <PackageReference Include=\"WebCondenser.Build\" Version=\"1.2.3\" />\r\n  </ItemGroup>\r\n</Project>\r\n";
+
+        var notListed = ProjectPackageEditor.RemoveReference(temp.Write("Shared.csproj", updated), Id);
+        var refused = ProjectPackageEditor.RemoveReference(temp.Write("Old.csproj", classic), Id);
+
+        Assert.IsFalse(notListed.Changed);
+        Assert.IsTrue(notListed.Success);
+        Assert.AreEqual(DiagnosticCodes.NotPresent, notListed.Diagnostics.Single().Code);
+        Assert.AreEqual(updated, temp.Read("Shared.csproj"), "an Update line belongs to a reference made elsewhere");
+        Assert.IsFalse(refused.Success);
+        Assert.AreEqual(DiagnosticCodes.ProjectFileNotEditable, refused.Diagnostics.Single().Code);
+        Assert.AreEqual(classic, temp.Read("Old.csproj"));
+    }
+
+    [TestMethod]
+    public void A_version_kept_in_one_place_stays_when_the_package_is_taken_out()
+    {
+        using var temp = new TempDir();
+        var central = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"WebCondenser.Build\" Version=\"1.2.3\" />\n  </ItemGroup>\n</Project>\n";
+        temp.Write("Directory.Packages.props", central);
+        var project = temp.Write("src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"WebCondenser.Build\" PrivateAssets=\"all\" />\n  </ItemGroup>\n</Project>\n");
+
+        var edit = ProjectPackageEditor.RemoveReference(project, Id);
+
+        Assert.IsTrue(edit.Changed);
+        Assert.AreEqual("<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n", temp.Read("src/App/App.csproj"));
+        Assert.AreEqual(central, temp.Read("Directory.Packages.props"));
+    }
+
+    [TestMethod]
     public void The_package_version_is_this_release()
     {
         StringAssert.Matches(BuildPackage.Version, new System.Text.RegularExpressions.Regex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$"));

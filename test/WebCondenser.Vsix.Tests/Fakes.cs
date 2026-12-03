@@ -18,6 +18,39 @@ internal sealed class FakePrompt : IUserPrompt
         Asked.Add(message);
         return Task.FromResult(Answer);
     }
+
+    public List<string> Told { get; } = [];
+
+    public Task TellAsync(string message, CancellationToken cancellationToken)
+    {
+        Told.Add(message);
+        return Task.CompletedTask;
+    }
+}
+
+// Stands in for Visual Studio's view of a project's packages and for its own install.
+internal sealed class FakePackages : IProjectPackages
+{
+    // A reference Visual Studio lists that the project's own files do not make.
+    public string? FromElsewhere { get; set; }
+
+    // False for a Visual Studio that never lists what the files say, as with packages.config.
+    public bool ReadsFiles { get; set; } = true;
+
+    // What an install does; null for nothing at all.
+    public Action<string>? OnInstall { get; set; }
+
+    public List<string> Calls { get; } = [];
+
+    public Task<string?> FindAsync(string project, string packageId, CancellationToken cancellationToken) =>
+        Task.FromResult(FromElsewhere ?? (ReadsFiles ? ProjectPackageEditor.FindReference(project, packageId) : null));
+
+    public Task InstallAsync(string project, string packageId, string version, CancellationToken cancellationToken)
+    {
+        Calls.Add($"install {packageId} {version}");
+        OnInstall?.Invoke(project);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class FakeSolution : ISolutionInfo

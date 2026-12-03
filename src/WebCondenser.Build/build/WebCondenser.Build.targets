@@ -6,6 +6,11 @@
     <WebCondenserTaskAssembly Condition="'$(WebCondenserTaskAssembly)' == ''">$(WebCondenserPackageDirectory)tasks\netstandard2.0\WebCondenser.Build.dll</WebCondenserTaskAssembly>
   </PropertyGroup>
 
+  <!-- Tells Visual Studio that the project has this package. -->
+  <ItemGroup>
+    <ProjectCapability Include="WebCondenserBuild" />
+  </ItemGroup>
+
   <!-- webcondenser.json is for the build, not for the published site. -->
   <ItemGroup Condition="'$(WebCondenserPublishConfig)' != 'true'">
     <Content Update="webcondenser.json" CopyToPublishDirectory="Never" />

@@ -14,6 +14,18 @@ internal interface IUserPrompt
 {
     // A question with OK and Cancel; true for OK.
     Task<bool> ConfirmAsync(string message, CancellationToken cancellationToken);
+
+    // A message with OK.
+    Task TellAsync(string message, CancellationToken cancellationToken);
+}
+
+internal interface IProjectPackages
+{
+    // The version of the package the loaded project references; empty when set elsewhere, null when it has none.
+    Task<string?> FindAsync(string project, string packageId, CancellationToken cancellationToken);
+
+    // Has Visual Studio install the package. Throws when it will not.
+    Task InstallAsync(string project, string packageId, string version, CancellationToken cancellationToken);
 }
 
 internal interface ISolutionInfo
@@ -46,6 +58,47 @@ internal sealed class ShellPrompt : IUserPrompt
 
     public Task<bool> ConfirmAsync(string message, CancellationToken cancellationToken) =>
         _extensibility.Shell().ShowPromptAsync(message, PromptOptions.OKCancel, cancellationToken);
+
+    public Task TellAsync(string message, CancellationToken cancellationToken) =>
+        _extensibility.Shell().ShowPromptAsync(message, PromptOptions.OK, cancellationToken);
+}
+
+internal sealed class ProjectPackages : IProjectPackages
+{
+    private readonly VisualStudioExtensibility _extensibility;
+
+    public ProjectPackages(VisualStudioExtensibility extensibility)
+    {
+        _extensibility = extensibility;
+    }
+
+    public async Task<string?> FindAsync(string project, string packageId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var found = await _extensibility.Workspaces().QueryProjectsAsync(
+                p => p.Where(x => x.Path == project)
+                      .With(x => x.ActiveConfigurations.With(c => c.PackageReferences.With(r => r.Name).With(r => r.Version))),
+                cancellationToken);
+
+            var reference = found
+                .SelectMany(p => p.ActiveConfigurations)
+                .SelectMany(c => c.PackageReferences)
+                .FirstOrDefault(r => string.Equals(r.Name, packageId, StringComparison.OrdinalIgnoreCase));
+            return reference == null ? null : reference.Version ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
+        {
+            // The project is being loaded again, or is of a kind that has no such list.
+            return null;
+        }
+    }
+
+    public Task InstallAsync(string project, string packageId, string version, CancellationToken cancellationToken) =>
+        _extensibility.Workspaces().UpdateProjectsAsync(
+            p => p.Where(x => x.Path == project),
+            p => p.AddPackageReference(packageId, version),
+            cancellationToken);
 }
 
 internal sealed class SolutionQuery : ISolutionInfo

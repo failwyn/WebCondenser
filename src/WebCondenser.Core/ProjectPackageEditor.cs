@@ -8,15 +8,17 @@ using System.Xml.Linq;
 
 namespace WebCondenser;
 
-// Adds a NuGet package to an SDK-style project by editing its project file as text; the rest of the file stays as written.
+// Adds a NuGet package to an SDK-style project, or takes it out, by editing its project file as text; the rest of the file stays as written.
 public static class ProjectPackageEditor
 {
     public const string CentralFileName = "Directory.Packages.props";
     private const string ConfigFileName = "packages.config";
+    private const string GroupEnd = "</ItemGroup>";
 
     private static readonly Regex SdkStyle = new Regex(@"<Project\b[^>]*\bSdk\s*=|<Sdk\b[^>]*\bName\s*=|<Import\b[^>]*\bSdk\s*=", RegexOptions.CultureInvariant);
     private static readonly Regex Comment = new Regex("<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant);
     private static readonly Regex PlainItemGroup = new Regex(@"<ItemGroup\s*>", RegexOptions.CultureInvariant);
+    private static readonly Regex AnyItemGroup = new Regex(@"<ItemGroup\b[^>]*>", RegexOptions.CultureInvariant);
     private static readonly Regex CentralOff = new Regex(@"<ManagePackageVersionsCentrally>\s*false\s*<", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex Indented = new Regex(@"\n([ \t]+)<", RegexOptions.CultureInvariant);
 
@@ -90,6 +92,43 @@ public static class ProjectPackageEditor
 
             if (central != null && !AddCentralVersion(central, packageId, version, diagnostics))
             {
+                return new ProjectFileEdit(file, false, diagnostics);
+            }
+
+            Write(file, changed, project.HasBom);
+            return new ProjectFileEdit(file, true, diagnostics);
+        }
+        catch (Exception ex) when (FileProblem.Is(ex))
+        {
+            diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, file));
+            return new ProjectFileEdit(file, false, diagnostics);
+        }
+    }
+
+    // Takes the package out of an SDK-style project file. A version kept in Directory.Packages.props stays there.
+    public static ProjectFileEdit RemoveReference(string projectFile, string packageId)
+    {
+        var file = Path.GetFullPath(projectFile);
+        var diagnostics = new List<Diagnostic>();
+        try
+        {
+            var project = Read(file);
+            if (!project.IsUtf8 || !IsXml(project.Text) || !SdkStyle.IsMatch(Mask(project.Text)))
+            {
+                diagnostics.Add(Error(file, $"{Path.GetFileName(file)} is not an SDK-style project file, so the package cannot be taken out of it."));
+                return new ProjectFileEdit(file, false, diagnostics);
+            }
+
+            var changed = Remove(project.Text, "PackageReference", packageId);
+            if (changed == project.Text)
+            {
+                diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, DiagnosticCodes.NotPresent, $"{Path.GetFileName(file)} does not list {packageId}; nothing was changed.", file));
+                return new ProjectFileEdit(file, false, diagnostics);
+            }
+
+            if (!IsXml(changed))
+            {
+                diagnostics.Add(Error(file, $"{Path.GetFileName(file)} could not be changed safely; remove the {packageId} package through NuGet."));
                 return new ProjectFileEdit(file, false, diagnostics);
             }
 
@@ -182,6 +221,106 @@ public static class ProjectPackageEditor
         var spaced = trailing.IndexOf('\n') != trailing.LastIndexOf('\n');
         var block = step + "<ItemGroup>" + newline + step + step + line + newline + step + "</ItemGroup>";
         return text.Substring(0, before) + newline + (spaced ? newline : string.Empty) + block + (trailing.Length == 0 ? newline : trailing) + text.Substring(close);
+    }
+
+    // Takes out every element that includes the id, with its lines when it has them to itself.
+    private static string Remove(string text, string element, string id)
+    {
+        var included = new Regex(@"\bInclude\s*=\s*""" + Regex.Escape(id) + @"""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var tags = new Regex("<" + element + @"\b[^>]*>", RegexOptions.CultureInvariant);
+        while (true)
+        {
+            var masked = Mask(text);
+            Match? tag = null;
+            foreach (Match candidate in tags.Matches(masked))
+            {
+                if (included.IsMatch(candidate.Value))
+                {
+                    tag = candidate;
+                    break;
+                }
+            }
+
+            if (tag == null)
+            {
+                return text;
+            }
+
+            var start = tag.Index;
+            var end = EndOfElement(masked, start, element);
+            WholeLines(text, ref start, ref end);
+            text = RemoveEmptyGroup(text.Remove(start, end - start), start);
+        }
+    }
+
+    // Takes out the item group around the position when only white space is left in it.
+    private static string RemoveEmptyGroup(string text, int at)
+    {
+        var masked = Mask(text);
+        Match? open = null;
+        foreach (Match candidate in AnyItemGroup.Matches(masked))
+        {
+            if (candidate.Index >= at)
+            {
+                break;
+            }
+
+            open = candidate;
+        }
+
+        if (open == null || open.Value.EndsWith("/>", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        var inside = open.Index + open.Length;
+        var close = masked.IndexOf(GroupEnd, inside, StringComparison.Ordinal);
+        if (close < at || !IsBlank(text, inside, close))
+        {
+            return text;
+        }
+
+        var start = open.Index;
+        var end = close + GroupEnd.Length;
+        WholeLines(text, ref start, ref end);
+        text = text.Remove(start, end - start);
+        if (start == 0 || text[start - 1] != '\n')
+        {
+            return text;
+        }
+
+        // A blank line on each side of the group would leave two in a row.
+        var previous = start < 2 ? 0 : text.LastIndexOf('\n', start - 2) + 1;
+        var next = text.IndexOf('\n', start);
+        return next >= 0 && IsBlank(text, previous, start) && IsBlank(text, start, next + 1)
+            ? text.Remove(start, next + 1 - start)
+            : text;
+    }
+
+    // Widens the span to whole lines when nothing else is on them.
+    private static void WholeLines(string text, ref int start, ref int end)
+    {
+        var lineStart = start == 0 ? 0 : text.LastIndexOf('\n', start - 1) + 1;
+        var lineEnd = text.IndexOf('\n', end);
+        var stop = lineEnd < 0 ? text.Length : lineEnd + 1;
+        if (IsBlank(text, lineStart, start) && IsBlank(text, end, stop))
+        {
+            start = lineStart;
+            end = stop;
+        }
+    }
+
+    private static bool IsBlank(string text, int from, int to)
+    {
+        for (var i = from; i < to; i++)
+        {
+            if (!char.IsWhiteSpace(text[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int EndOfElement(string masked, int start, string element)

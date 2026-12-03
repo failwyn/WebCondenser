@@ -7,29 +7,27 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Commands;
 using Microsoft.VisualStudio.Extensibility.Shell;
-using Microsoft.VisualStudio.ProjectSystem.Query;
 
 namespace WebCondenser.Vsix.Commands;
 
-// Adds the build package to the selected item's project, so that every build compiles and bundles.
-[VisualStudioContribution]
-internal sealed class CompileOnBuildCommand : Command
+// Compile on Build has an entry to turn it on and one to turn it off; Visual Studio shows the one that fits the selected item's project.
+internal abstract class CompileOnBuildCommand : Command
 {
-    private const string Effect = "Its stylesheets and bundles are now made on every build, on a build server too.";
-
     private readonly SolutionWatcher _watcher;
-    private readonly OutputLog _log;
+    private readonly CompileOnBuildSwitch _compileOnBuild;
+    private readonly bool _turnOn;
 
-    public CompileOnBuildCommand(SolutionWatcher watcher, OutputLog log)
+    protected CompileOnBuildCommand(SolutionWatcher watcher, CompileOnBuildSwitch compileOnBuild, bool turnOn)
     {
         _watcher = watcher;
-        _log = log;
+        _compileOnBuild = compileOnBuild;
+        _turnOn = turnOn;
     }
 
-    public override CommandConfiguration CommandConfiguration => new("Compile on Build")
-    {
-        TooltipText = "Add the WebCondenser.Build package to this project, so its stylesheets and bundles are made on every build, on a build server too",
-    };
+    // True for a project that has loaded the build package. Its targets declare a capability, which an old-style project does not report.
+    protected static ActivationConstraint PackageLoaded =>
+        ActivationConstraint.ActiveProjectCapability(ProjectCapability.Custom("WebCondenserBuild"))
+        | (!ActivationConstraint.ActiveProjectCapability(ProjectCapability.CPS) & ActivationConstraint.ActiveProjectBuildProperty("WebCondenserPackageDirectory", ".+"));
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
@@ -37,103 +35,11 @@ internal sealed class CompileOnBuildCommand : Command
         var project = selected == null ? null : ProjectFileOf(selected, await _watcher.GetProjectFilesAsync(cancellationToken));
         if (project == null)
         {
-            await SayAsync("Select a project, or a file in one, to turn Compile on Build on for it.", cancellationToken);
+            await this.Extensibility.Shell().ShowPromptAsync("Select a project, or a file in one, to turn Compile on Build on or off for it.", PromptOptions.OK, cancellationToken);
             return;
         }
 
-        var name = Path.GetFileNameWithoutExtension(project);
-        try
-        {
-            // Visual Studio also knows of a reference made in a shared props file; the files know of one it has not loaded.
-            var present = await FindReferenceAsync(project, cancellationToken) ?? ProjectPackageEditor.FindReference(project, BuildPackage.Id);
-            if (present != null)
-            {
-                await SayAsync($"Compile on Build is already on for {name}: it references {(BuildPackage.Id + " " + present).TrimEnd()}.", cancellationToken);
-                return;
-            }
-
-            if (ProjectPackageEditor.IsSdkStyle(project))
-            {
-                await AddToProjectFileAsync(project, name, cancellationToken);
-            }
-            else
-            {
-                await AddThroughVisualStudioAsync(project, name, cancellationToken);
-            }
-        }
-        catch (Exception ex) when (FileProblem.Is(ex))
-        {
-            _log.Write($"[{name}] Compile on Build: {ex.Message}");
-            await SayAsync($"{BuildPackage.Id} could not be added to {name}: {ex.Message}", cancellationToken);
-        }
-    }
-
-    // An SDK-style project: the reference is written into the project file, which Visual Studio then loads again.
-    private async Task AddToProjectFileAsync(string project, string name, CancellationToken cancellationToken)
-    {
-        var central = ProjectPackageEditor.FindCentralFile(project);
-        var edit = await Task.Run(() => ProjectPackageEditor.AddReference(project, BuildPackage.Id, BuildPackage.Version), cancellationToken);
-        foreach (var diagnostic in edit.Diagnostics)
-        {
-            _log.Write(diagnostic);
-        }
-
-        if (!edit.Changed)
-        {
-            await SayAsync(edit.Diagnostics.Select(d => d.Message).FirstOrDefault() ?? $"{Path.GetFileName(project)} was not changed.", cancellationToken);
-            return;
-        }
-
-        var where = Path.GetFileName(project) + (central == null ? string.Empty : $", with its version in {ProjectPackageEditor.CentralFileName}");
-        _log.Write($"[{name}] Compile on Build is on: {BuildPackage.Id} {BuildPackage.Version} added to {where}");
-
-        var loaded = false;
-        for (var i = 0; i < 15 && !loaded; i++)
-        {
-            await Task.Delay(1000, cancellationToken);
-            loaded = await FindReferenceAsync(project, cancellationToken) != null;
-        }
-
-        await SayAsync(
-            $"Compile on Build is on for {name}: {BuildPackage.Id} {BuildPackage.Version} was added to {where}. {Effect}"
-                + (loaded ? string.Empty : " Visual Studio has not loaded the change yet; reload the project if it asks."),
-            cancellationToken);
-    }
-
-    // Any other project keeps its packages in packages.config, which only Visual Studio's own install gets right.
-    private async Task AddThroughVisualStudioAsync(string project, string name, CancellationToken cancellationToken)
-    {
-        _log.Write($"[{name}] Compile on Build: asking Visual Studio to install {BuildPackage.Id} {BuildPackage.Version}");
-        try
-        {
-            await this.Extensibility.Workspaces().UpdateProjectsAsync(
-                p => p.Where(x => x.Path == project),
-                p => p.AddPackageReference(BuildPackage.Id, BuildPackage.Version),
-                cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
-        {
-            _log.Write($"[{name}] Compile on Build: Visual Studio could not install the package. {ex.Message}");
-            await SayAsync(
-                $"Visual Studio could not install {BuildPackage.Id} into {name} from here ({ex.Message.TrimEnd('.')}). "
-                    + $"Install {BuildPackage.Id} {BuildPackage.Version} through Manage NuGet Packages to turn Compile on Build on.",
-                cancellationToken);
-            return;
-        }
-
-        var written = ProjectPackageEditor.FindReference(project, BuildPackage.Id) != null;
-        if (!written && await FindReferenceAsync(project, cancellationToken) == null)
-        {
-            _log.Write($"[{name}] Compile on Build: Visual Studio did not install the package");
-            await SayAsync($"Visual Studio did not add {BuildPackage.Id} to {name}. Add the package through Manage NuGet Packages to turn Compile on Build on.", cancellationToken);
-            return;
-        }
-
-        _log.Write($"[{name}] Compile on Build is on: {BuildPackage.Id} {BuildPackage.Version} installed{(written ? string.Empty : "; the project is not saved yet")}");
-        await SayAsync(
-            $"Compile on Build is on for {name}: {BuildPackage.Id} {BuildPackage.Version} was installed. {Effect}"
-                + (written ? string.Empty : " Save the project to keep the change."),
-            cancellationToken);
+        await _compileOnBuild.SetAsync(project, _turnOn, cancellationToken);
     }
 
     // The project whose folder holds the path, the deepest one when several do.
@@ -142,30 +48,34 @@ internal sealed class CompileOnBuildCommand : Command
         var folder = Selection.ProjectOf(path, projectFiles.Select(f => Path.GetDirectoryName(f)!).ToList());
         return folder == null ? null : projectFiles.FirstOrDefault(f => string.Equals(Path.GetDirectoryName(f), folder, StringComparison.OrdinalIgnoreCase));
     }
+}
 
-    // The version of the build package the loaded project references; empty when set elsewhere, null when it has none.
-    private async Task<string?> FindReferenceAsync(string project, CancellationToken cancellationToken)
+[VisualStudioContribution]
+internal sealed class EnableCompileOnBuildCommand : CompileOnBuildCommand
+{
+    public EnableCompileOnBuildCommand(SolutionWatcher watcher, CompileOnBuildSwitch compileOnBuild)
+        : base(watcher, compileOnBuild, turnOn: true)
     {
-        try
-        {
-            var found = await this.Extensibility.Workspaces().QueryProjectsAsync(
-                p => p.Where(x => x.Path == project)
-                      .With(x => x.ActiveConfigurations.With(c => c.PackageReferences.With(r => r.Name).With(r => r.Version))),
-                cancellationToken);
-
-            var reference = found
-                .SelectMany(p => p.ActiveConfigurations)
-                .SelectMany(c => c.PackageReferences)
-                .FirstOrDefault(r => string.Equals(r.Name, BuildPackage.Id, StringComparison.OrdinalIgnoreCase));
-            return reference == null ? null : reference.Version ?? string.Empty;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
-        {
-            // The project is being loaded again, or is of a kind that has no such list.
-            return null;
-        }
     }
 
-    private Task SayAsync(string message, CancellationToken cancellationToken) =>
-        this.Extensibility.Shell().ShowPromptAsync(message, PromptOptions.OK, cancellationToken);
+    public override CommandConfiguration CommandConfiguration => new("Enable Compile on Build")
+    {
+        TooltipText = "Add the WebCondenser.Build package to this project, so its stylesheets and bundles are made on every build, on a build server too",
+        VisibleWhen = !PackageLoaded,
+    };
+}
+
+[VisualStudioContribution]
+internal sealed class DisableCompileOnBuildCommand : CompileOnBuildCommand
+{
+    public DisableCompileOnBuildCommand(SolutionWatcher watcher, CompileOnBuildSwitch compileOnBuild)
+        : base(watcher, compileOnBuild, turnOn: false)
+    {
+    }
+
+    public override CommandConfiguration CommandConfiguration => new("Disable Compile on Build")
+    {
+        TooltipText = "Take the WebCondenser.Build package out of this project, so a build no longer makes its stylesheets and bundles",
+        VisibleWhen = PackageLoaded,
+    };
 }

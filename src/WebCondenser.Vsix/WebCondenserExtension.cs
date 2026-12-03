@@ -34,6 +34,8 @@ internal sealed class WebCondenserExtension : Extension
         serviceCollection.AddSingleton<ILog>(services => services.GetRequiredService<OutputLog>());
         serviceCollection.AddSingleton<IUserPrompt, ShellPrompt>();
         serviceCollection.AddSingleton<ISolutionInfo, SolutionQuery>();
+        serviceCollection.AddSingleton<IProjectPackages, ProjectPackages>();
+        serviceCollection.AddSingleton<CompileOnBuildSwitch>();
         serviceCollection.AddSingleton<DownloadConsent>();
         serviceCollection.AddSingleton<OutputGuard>();
         serviceCollection.AddSingleton<ProjectBuilder>();

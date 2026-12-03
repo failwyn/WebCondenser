@@ -36,8 +36,9 @@ internal static class Menus
             MenuChild.Command<AddBundleCommand>(),
             MenuChild.Command<ImportCommand>(),
 
-            // Always shown, so the group is never empty between its two lines.
-            MenuChild.Command<CompileOnBuildCommand>(),
+            // One of these two is always shown, so the group is never empty between its two lines.
+            MenuChild.Command<EnableCompileOnBuildCommand>(),
+            MenuChild.Command<DisableCompileOnBuildCommand>(),
             MenuChild.Separator,
             MenuChild.Command<SettingsCommand>(),
         ],
