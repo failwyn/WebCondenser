@@ -18,9 +18,11 @@ internal sealed class WebCondenserExtension : Extension
             description: "Alpha (early access). Compiles Sass, then bundles and minifies JavaScript and CSS, from bundleconfig.json, compilerconfig.json or webcondenser.json.")
         {
             DotnetTargetVersions = [DotnetTarget.Custom("net10.0")],
+            Icon = "icon.png",
             License = "LICENSE.txt",
             MoreInfo = "https://github.com/failwyn/WebCondenser",
             Preview = true,
+            PreviewImage = "preview.png",
         },
 
         // Loaded with the solution so that file changes are seen from the start.

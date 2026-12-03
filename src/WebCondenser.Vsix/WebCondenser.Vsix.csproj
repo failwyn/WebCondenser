@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <Content Include="..\..\LICENSE.txt" Link="LICENSE.txt" IncludeInVSIX="true" />
+    <Content Include="..\..\assets\icon.png" Link="icon.png" IncludeInVSIX="true" />
+    <Content Include="..\..\assets\preview.png" Link="preview.png" IncludeInVSIX="true" />
   </ItemGroup>
 
   <ItemGroup>
