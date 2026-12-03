@@ -13,7 +13,7 @@ internal sealed class WebCondenserExtension : Extension
         Metadata = new(
             id: "WebCondenser.0d1d41cb-2ab9-4046-a745-97eeaa6d3cdc",
             version: this.ExtensionAssemblyVersion,
-            publisherName: "failwyn",
+            publisherName: "Jason Moore",
             displayName: "WebCondenser",
             description: "Alpha (early access). Compiles Sass, then bundles and minifies JavaScript and CSS, from bundleconfig.json, compilerconfig.json or webcondenser.json.")
         {
