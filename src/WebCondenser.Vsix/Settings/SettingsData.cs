@@ -57,7 +57,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         Minifiers.Add(lightning.DisplayName);
 
         _selectedProject = IndexOfProject(selectedPath);
-        SaveCommand = new AsyncCommand((_, _, cancellationToken) => SaveAsync(cancellationToken));
+        SaveCommand = new AsyncCommand((_, _, _) => SaveAsync());
         RefreshCommand = new AsyncCommand((_, _, cancellationToken) => LoadVersionsAsync(refresh: true, TimeSpan.FromSeconds(30), cancellationToken));
         CreateCommand = new AsyncCommand((_, _, _) => CreateAsync());
         LoadProject();
@@ -298,7 +298,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         return Task.CompletedTask;
     }
 
-    private Task SaveAsync(CancellationToken cancellationToken)
+    private Task SaveAsync()
     {
         string? problem = _files.SaveUser(Mirror, CacheFolder, Offline);
         if (problem != null)
