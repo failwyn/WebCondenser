@@ -4,12 +4,14 @@ Compiles Sass and bundles and minifies JavaScript and CSS whenever the project b
 
 It is the build package of [WebCondenser](https://github.com/failwyn/WebCondenser), the successor to Bundler & Minifier and Web Compiler, and it takes the place of their `BuildBundlerMinifier` and `BuildWebCompiler` packages. [esbuild](https://esbuild.github.io/) and [Dart Sass](https://sass-lang.com/dart-sass/) come inside it, so there is no Node.js to install. It runs on Windows.
 
+> **Alpha (early access).** WebCondenser is new and still changing. Expect rough edges, and settings or commands may change before version 1.0. Please report problems in the [issue tracker](https://github.com/failwyn/WebCondenser/issues).
+
 ## Install
 
-Add it to the web project:
+Add it to the web project. During the alpha it is a prerelease, which is why the command says `--prerelease`; in Visual Studio's package manager, tick **Include prerelease** to see it.
 
 ```
-dotnet add package WebCondenser.Build
+dotnet add package WebCondenser.Build --prerelease
 ```
 
 It is a development dependency: none of its own files are copied to the project's output.

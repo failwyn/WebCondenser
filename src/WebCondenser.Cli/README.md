@@ -4,12 +4,14 @@
 
 It is the command-line tool of [WebCondenser](https://github.com/failwyn/WebCondenser), the successor to Bundler & Minifier and Web Compiler, and it reads their `bundleconfig.json` and `compilerconfig.json` as they are. It runs [esbuild](https://esbuild.github.io/) and [Dart Sass](https://sass-lang.com/dart-sass/) directly, so there is no Node.js to install. It runs on Windows, x64 and arm64.
 
+> **Alpha (early access).** WebCondenser is new and still changing. Expect rough edges, and settings or commands may change before version 1.0. Please report problems in the [issue tracker](https://github.com/failwyn/WebCondenser/issues).
+
 ## Install
 
-It needs the .NET 10 runtime or later:
+It needs the .NET 10 runtime or later. During the alpha it is a prerelease, which is why the command says `--prerelease`:
 
 ```
-dotnet tool install --global WebCondenser.Cli
+dotnet tool install --global WebCondenser.Cli --prerelease
 ```
 
 ## Use

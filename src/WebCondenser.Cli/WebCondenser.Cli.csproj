@@ -10,7 +10,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>webcondenser</ToolCommandName>
     <PackageId>WebCondenser.Cli</PackageId>
-    <Description>Command-line tool that compiles Sass and bundles and minifies JavaScript and CSS from bundleconfig.json, compilerconfig.json or webcondenser.json.</Description>
+    <Description>Alpha (early access). Command-line tool that compiles Sass and bundles and minifies JavaScript and CSS from bundleconfig.json, compilerconfig.json or webcondenser.json.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

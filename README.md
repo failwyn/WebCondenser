@@ -2,6 +2,8 @@
 
 WebCondenser compiles Sass and bundles and minifies JavaScript and CSS for .NET web projects. It is the successor to [Bundler & Minifier](https://github.com/failwyn/BundlerMinifier) and [Web Compiler](https://github.com/failwyn/WebCompiler), and it reads their configuration files as they are.
 
+> **Alpha (early access).** WebCondenser is new and still changing. Expect rough edges, and settings or commands may change before version 1.0. Please report problems in the [issue tracker](https://github.com/failwyn/WebCondenser/issues).
+
 It comes in three parts that share the same core and the same configuration:
 
 - a **Visual Studio extension** (2022 and 2026) that rebuilds your outputs as you save
@@ -18,14 +20,14 @@ WebCondenser is free. If it is useful to you or your company, you can support it
 
 ### 1. Install
 
-Pick the parts you need. They work together.
+Pick the parts you need. They work together. During the alpha the two NuGet packages are prereleases, which is why the commands below say `--prerelease`; in Visual Studio's package manager, tick **Include prerelease** to see them.
 
 **Visual Studio extension.** In Visual Studio 2022 (17.14 or later) or 2026, open **Extensions > Manage Extensions**, search for **WebCondenser** and install it.
 
 **Build package.** Add it to the web project:
 
 ```
-dotnet add package WebCondenser.Build
+dotnet add package WebCondenser.Build --prerelease
 ```
 
 In Visual Studio, **Extensions > WebCondenser > Compile on Build** does the same.
@@ -33,7 +35,7 @@ In Visual Studio, **Extensions > WebCondenser > Compile on Build** does the same
 **Command-line tool.** It needs the .NET 10 runtime or later:
 
 ```
-dotnet tool install --global WebCondenser.Cli
+dotnet tool install --global WebCondenser.Cli --prerelease
 ```
 
 ### 2. Say what to build
