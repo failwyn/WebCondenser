@@ -30,7 +30,7 @@ Pick the parts you need. They work together. During the alpha the two NuGet pack
 dotnet add package WebCondenser.Build --prerelease
 ```
 
-In Visual Studio, **Extensions > WebCondenser > Compile on Build** does the same.
+In Visual Studio, right-click the project and choose **WebCondenser > Compile on Build** to do the same.
 
 **Command-line tool.** It needs the .NET 10 runtime or later:
 
@@ -79,7 +79,7 @@ Every setting, including the minify options, the Sass options and Lightning CSS,
 
 ### 3. Build
 
-- **Extension:** save a source file and its outputs are rebuilt. The other commands are under **Extensions > WebCondenser** and on the **WebCondenser** menu when you right-click a file or project in Solution Explorer.
+- **Extension:** save a source file and its outputs are rebuilt. The **WebCondenser** menu under **Extensions**, and on a right-click of the solution, acts on every project. To act on one file or project, right-click it in Solution Explorer and use its **WebCondenser** menu.
 - **Build package:** build the project as usual. Clean deletes the generated files.
 - **Command-line tool:** run `webcondenser` in the project folder. `webcondenser --help` lists every command and option.
 
