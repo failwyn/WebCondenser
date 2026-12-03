@@ -61,7 +61,8 @@ Environment variables:
   {EngineResolverOptions.LightningCssPathVariable}
 
 Engines: esbuild {EngineResolver.DefaultVersion(EngineKind.Esbuild)}, Dart Sass {EngineResolver.DefaultVersion(EngineKind.Sass)} unless the project pins others.
-Lightning CSS {EngineResolver.DefaultVersion(EngineKind.LightningCss)} is fetched only for a project that sets autoPrefix on a stylesheet.
+Lightning CSS {EngineResolver.DefaultVersion(EngineKind.LightningCss)} is fetched only for a project that uses it, for autoPrefix or as its
+stylesheet minifier.
 Exit codes: 0 success, 1 errors, 2 invalid arguments.
 ";
 }
