@@ -40,7 +40,31 @@ internal sealed class FakePackages : IProjectPackages
     // What an install does; null for nothing at all.
     public Action<string>? OnInstall { get; set; }
 
+    // What NuGet's restore says once the project file lists the package; null for a restore that does not finish.
+    public PackageRestore? Restore { get; set; } = Result(PackageRestoreState.Restored);
+
+    // True for a result that was there before the project listed the package.
+    public bool RestoreIsOld { get; set; }
+
+    // Runs once, when the result is first asked for with the package listed.
+    public Action<string>? BeforeRestore { get; set; }
+
     public List<string> Calls { get; } = [];
+
+    public static PackageRestore Result(PackageRestoreState state, string? problem = null) =>
+        new PackageRestore(state, DateTime.UtcNow, state == PackageRestoreState.Restored ? BuildPackage.Version : null, problem);
+
+    public PackageRestore GetRestore(string project, string packageId)
+    {
+        var listed = ProjectPackageEditor.FindReference(project, packageId) != null;
+        if (listed)
+        {
+            BeforeRestore?.Invoke(project);
+            BeforeRestore = null;
+        }
+
+        return Restore != null && (listed || RestoreIsOld) ? Restore : PackageRestore.None;
+    }
 
     public Task<string?> FindAsync(string project, string packageId, CancellationToken cancellationToken) =>
         Task.FromResult(FromElsewhere ?? (ReadsFiles ? ProjectPackageEditor.FindReference(project, packageId) : null));

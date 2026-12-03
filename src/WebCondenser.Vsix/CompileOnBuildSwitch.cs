@@ -13,6 +13,7 @@ internal sealed class CompileOnBuildSwitch
     private const string OffEffect = "A build no longer makes its stylesheets and bundles; saving a file in Visual Studio still does.";
     private const string NuGetWindow = "Manage NuGet Packages";
     private const int LoadChecks = 15;
+    private const int RestoreChecks = 30;
 
     private readonly IProjectPackages _packages;
     private readonly IUserPrompt _prompt;
@@ -50,7 +51,7 @@ internal sealed class CompileOnBuildSwitch
             {
                 // The menu was out of date, so nothing changes without a yes.
                 var question = on
-                    ? $"Compile on Build is already on for {name}: it references {(BuildPackage.Id + " " + present).TrimEnd()}. Turn it off?"
+                    ? AlreadyReferenced(project, name, present!)
                     : $"Compile on Build is already off for {name}: it does not reference {BuildPackage.Id}. Turn it on?";
                 if (!await _prompt.ConfirmAsync(question, cancellationToken))
                 {
@@ -80,24 +81,108 @@ internal sealed class CompileOnBuildSwitch
         }
     }
 
-    // An SDK-style project: the reference is written into the project file, which Visual Studio then loads again.
+    // A project file can list the package without the project having it, when NuGet could not restore it.
+    private string AlreadyReferenced(string project, string name, string version)
+    {
+        var reference = (BuildPackage.Id + " " + version).TrimEnd();
+        var restore = _packages.GetRestore(project, BuildPackage.Id);
+        return restore.Written == null || restore.State == PackageRestoreState.Restored
+            ? $"Compile on Build is already on for {name}: it references {reference}. Turn it off?"
+            : $"{name} references {reference}, but the package has not been restored{Reason(restore)}, so Compile on Build is not on. Take the reference out?";
+    }
+
+    // An SDK-style project: the reference is written into the project file, which Visual Studio then loads again and restores.
     private async Task AddToProjectFileAsync(string project, string name, CancellationToken cancellationToken)
     {
         var central = ProjectPackageEditor.FindCentralFile(project);
+        string[] files = central == null ? [project] : [project, central];
+        var lastRestore = _packages.GetRestore(project, BuildPackage.Id).Written;
+        var original = files.Select(File.ReadAllBytes).ToArray();
         var edit = await Task.Run(() => ProjectPackageEditor.AddReference(project, BuildPackage.Id, BuildPackage.Version), cancellationToken);
         if (!await ReportAsync(edit, cancellationToken))
         {
             return;
         }
 
-        var where = Path.GetFileName(project) + (central == null ? string.Empty : $", with its version in {ProjectPackageEditor.CentralFileName}");
-        _log.Write($"[{name}] Compile on Build is on: {BuildPackage.Id} {BuildPackage.Version} added to {where}");
+        var added = files.Select(File.ReadAllBytes).ToArray();
+        var package = $"{BuildPackage.Id} {BuildPackage.Version}";
+        var file = Path.GetFileName(project);
+        var where = file + (central == null ? string.Empty : $", with its version in {ProjectPackageEditor.CentralFileName}");
+        _log.Write($"[{name}] Compile on Build: {package} added to {where}");
 
-        var loaded = await WaitForLoadAsync(project, present: true, cancellationToken);
-        await _prompt.TellAsync(
-            $"Compile on Build is on for {name}: {BuildPackage.Id} {BuildPackage.Version} was added to {where}. {OnEffect}{NotLoaded(loaded)}",
-            cancellationToken);
+        if (!await WaitForLoadAsync(project, present: true, cancellationToken))
+        {
+            await _prompt.TellAsync($"Compile on Build is on for {name}: {package} was added to {where}. {OnEffect}{NotLoaded(false)}", cancellationToken);
+            return;
+        }
+
+        var restore = await WaitForRestoreAsync(project, lastRestore, cancellationToken);
+        switch (restore?.State)
+        {
+            case PackageRestoreState.Restored:
+                _log.Write($"[{name}] Compile on Build is on: {package} restored");
+                await _prompt.TellAsync($"Compile on Build is on for {name}: {package} was added to {where}. {OnEffect}", cancellationToken);
+                break;
+
+            case PackageRestoreState.Failed:
+                var undone = await Task.Run(() => TakeBack(files, original, added), cancellationToken);
+                _log.Write($"[{name}] Compile on Build: {package} could not be restored. {restore.Problem}{(undone ? $" Taken out of {file} again." : string.Empty)}");
+                await _prompt.TellAsync(
+                    undone
+                        ? $"Compile on Build is still off for {name}: Visual Studio could not restore {package}{Reason(restore)}, so it was taken out of {file} again."
+                        : $"Compile on Build is not on for {name}: Visual Studio could not restore {package}{Reason(restore)}. Take its PackageReference out of {file} for the project to build again.",
+                    cancellationToken);
+                break;
+
+            case PackageRestoreState.Blocked:
+                _log.Write($"[{name}] Compile on Build: the project's packages could not be restored. {restore.Problem}");
+                await _prompt.TellAsync(
+                    $"{package} was added to {where}, but the packages of {name} could not be restored{Reason(restore)}. Compile on Build is on once they can be.",
+                    cancellationToken);
+                break;
+
+            default:
+                _log.Write($"[{name}] Compile on Build: Visual Studio has not restored {package} yet");
+                await _prompt.TellAsync(
+                    $"{package} was added to {where}, but Visual Studio has not restored it yet. Compile on Build is on for {name} once it has; "
+                        + "if it cannot be restored, choose Enable Compile on Build again to take the reference out.",
+                    cancellationToken);
+                break;
+        }
     }
+
+    // True when the reference is out again: each file as it was, or only without the reference when something else has changed it since.
+    private static bool TakeBack(string[] files, byte[][] original, byte[][] added)
+    {
+        try
+        {
+            for (var i = files.Length - 1; i >= 0; i--)
+            {
+                var now = File.ReadAllBytes(files[i]).AsSpan();
+                if (now.SequenceEqual(original[i]))
+                {
+                    continue;
+                }
+
+                if (now.SequenceEqual(added[i]))
+                {
+                    File.WriteAllBytes(files[i], original[i]);
+                }
+                else if (i == 0)
+                {
+                    ProjectPackageEditor.RemoveReference(files[0], BuildPackage.Id);
+                }
+            }
+
+            return ProjectPackageEditor.FindReference(files[0], BuildPackage.Id) == null;
+        }
+        catch (Exception ex) when (FileProblem.Is(ex))
+        {
+            return false;
+        }
+    }
+
+    private static string Reason(PackageRestore restore) => restore.Problem == null ? string.Empty : $" ({restore.Problem.TrimEnd('.')})";
 
     private async Task RemoveFromProjectFileAsync(string project, string name, CancellationToken cancellationToken)
     {
@@ -189,6 +274,22 @@ internal sealed class CompileOnBuildSwitch
         }
 
         return false;
+    }
+
+    // What the restore that follows the change says about the package; null when none has by the end of the wait.
+    private async Task<PackageRestore?> WaitForRestoreAsync(string project, DateTime? lastRestore, CancellationToken cancellationToken)
+    {
+        PackageRestore restore;
+        var checks = 0;
+        do
+        {
+            await Task.Delay(LoadDelay, cancellationToken);
+            restore = _packages.GetRestore(project, BuildPackage.Id);
+        }
+        while ((restore.State == PackageRestoreState.Unknown || restore.Written == lastRestore) && ++checks < RestoreChecks);
+
+        // NuGet leaves a result that has not changed unwritten, so an old one counts once the wait is over.
+        return restore.State == PackageRestoreState.Unknown ? null : restore;
     }
 
     private static string NotLoaded(bool loaded) =>

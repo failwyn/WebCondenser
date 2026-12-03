@@ -91,12 +91,12 @@ internal static class NuGetPackageProbe
     private static BuildPackage? FromAssetsFile(string projectDirectory)
     {
         var assets = Path.Combine(projectDirectory, "obj", "project.assets.json");
-        if (!File.Exists(assets))
-        {
-            return null;
-        }
+        return File.Exists(assets) ? FindLibrary(Json.Parse(File.ReadAllText(assets)).AsObject(), PackageId) : null;
+    }
 
-        var root = Json.Parse(File.ReadAllText(assets)).AsObject();
+    // The package among the libraries a restore result lists, when its folder is there.
+    public static BuildPackage? FindLibrary(Dictionary<string, object?>? root, string packageId)
+    {
         var libraries = root?.Get("libraries").AsObject();
         var folders = root?.Get("packageFolders").AsObject();
         if (libraries == null || folders == null)
@@ -107,7 +107,7 @@ internal static class NuGetPackageProbe
         foreach (var library in libraries)
         {
             var slash = library.Key.IndexOf('/');
-            if (slash < 0 || !string.Equals(library.Key.Substring(0, slash), PackageId, StringComparison.OrdinalIgnoreCase))
+            if (slash < 0 || !string.Equals(library.Key.Substring(0, slash), packageId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

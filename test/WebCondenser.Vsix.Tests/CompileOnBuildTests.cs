@@ -14,6 +14,7 @@ public class CompileOnBuildTests
     private const string Classic = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Project ToolsVersion=\"15.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\r\n  <ItemGroup>\r\n    <Content Include=\"packages.config\" />\r\n  </ItemGroup>\r\n</Project>\r\n";
     private const string Installed = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<packages>\r\n  <package id=\"WebCondenser.Build\" version=\"0.1.0\" targetFramework=\"net48\" developmentDependency=\"true\" />\r\n</packages>\r\n";
     private const string NoPackages = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<packages>\r\n</packages>\r\n";
+    private const string NotFound = "NU1101: Unable to find package WebCondenser.Build. No packages exist with this id in source(s): nuget.org";
 
     private sealed class Parts
     {
@@ -123,6 +124,103 @@ public class CompileOnBuildTests
         Assert.AreEqual(Plain, temp.Read("App/App.csproj"));
         Assert.AreEqual(central, temp.Read("Directory.Packages.props"));
         StringAssert.EndsWith(parts.Prompt.Told.Last(), "Directory.Packages.props was not changed.");
+    }
+
+    [TestMethod]
+    public async Task A_package_that_cannot_be_restored_is_taken_out_again()
+    {
+        using var temp = new TempDir();
+        var central = "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Other\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n";
+        temp.Write("Directory.Packages.props", central);
+        var project = temp.Write("App/App.csproj", Plain);
+        var parts = new Parts();
+        parts.Packages.Restore = FakePackages.Result(PackageRestoreState.Failed, NotFound);
+
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual(Plain, temp.Read("App/App.csproj"));
+        Assert.AreEqual(central, temp.Read("Directory.Packages.props"));
+        Assert.AreEqual(
+            $"Compile on Build is still off for App: Visual Studio could not restore WebCondenser.Build {BuildPackage.Version} "
+                + "(NU1101: Unable to find package WebCondenser.Build. No packages exist with this id in source(s): nuget.org), so it was taken out of App.csproj again.",
+            parts.Prompt.Told.Single());
+        Assert.AreEqual(1, parts.Log.Count($"[App] Compile on Build: WebCondenser.Build {BuildPackage.Version} could not be restored. NU1101"));
+        Assert.AreEqual(0, parts.Log.Count("Compile on Build is on"));
+
+        // The same restore result as the time before is not written again.
+        parts.Packages.RestoreIsOld = true;
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual(Plain, temp.Read("App/App.csproj"));
+        Assert.AreEqual(2, parts.Prompt.Told.Count(t => t.StartsWith("Compile on Build is still off for App", StringComparison.Ordinal)));
+        Assert.AreEqual(0, parts.Prompt.Asked.Count);
+    }
+
+    [TestMethod]
+    public async Task A_file_changed_since_only_loses_the_package()
+    {
+        using var temp = new TempDir();
+        var project = temp.Write("App/App.csproj", Plain);
+        var parts = new Parts();
+        parts.Packages.Restore = FakePackages.Result(PackageRestoreState.Failed, NotFound);
+        parts.Packages.BeforeRestore = p => File.WriteAllText(p, File.ReadAllText(p).Replace("net10.0", "net9.0", StringComparison.Ordinal));
+
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual(Plain.Replace("net10.0", "net9.0", StringComparison.Ordinal), temp.Read("App/App.csproj"));
+        StringAssert.EndsWith(parts.Prompt.Told.Single(), "so it was taken out of App.csproj again.");
+    }
+
+    [TestMethod]
+    public async Task A_package_not_restored_for_another_reason_is_left_in()
+    {
+        using var temp = new TempDir();
+        var project = temp.Write("App/App.csproj", Plain);
+        var parts = new Parts();
+        parts.Packages.Restore = null;
+
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual(BuildPackage.Version, ProjectPackageEditor.FindReference(project, BuildPackage.Id));
+        StringAssert.Contains(parts.Prompt.Told.Single(), $"WebCondenser.Build {BuildPackage.Version} was added to App.csproj, but Visual Studio has not restored it yet.");
+        StringAssert.EndsWith(parts.Prompt.Told.Single(), "choose Enable Compile on Build again to take the reference out.");
+
+        temp.Write("App/App.csproj", Plain);
+        parts.Packages.Restore = FakePackages.Result(PackageRestoreState.Blocked, "NU1101: Unable to find package Other.");
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual(BuildPackage.Version, ProjectPackageEditor.FindReference(project, BuildPackage.Id));
+        StringAssert.EndsWith(
+            parts.Prompt.Told.Last(),
+            "was added to App.csproj, but the packages of App could not be restored (NU1101: Unable to find package Other). Compile on Build is on once they can be.");
+        Assert.AreEqual(0, parts.Log.Count("Compile on Build is on"));
+    }
+
+    [TestMethod]
+    public async Task A_package_listed_and_not_restored_is_offered_to_be_taken_out()
+    {
+        using var temp = new TempDir();
+        var project = temp.Write("App/App.csproj", Plain);
+        ProjectPackageEditor.AddReference(project, BuildPackage.Id, "1.2.3");
+        var parts = new Parts();
+        parts.Packages.Restore = FakePackages.Result(PackageRestoreState.Failed, NotFound);
+
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual(
+            "App references WebCondenser.Build 1.2.3, but the package has not been restored "
+                + "(NU1101: Unable to find package WebCondenser.Build. No packages exist with this id in source(s): nuget.org), so Compile on Build is not on. Take the reference out?",
+            parts.Prompt.Asked.Single());
+        Assert.AreEqual("1.2.3", ProjectPackageEditor.FindReference(project, BuildPackage.Id), "the answer was no");
+
+        // A restore from before the package was listed says nothing of it.
+        parts.Packages.Restore = FakePackages.Result(PackageRestoreState.Unknown);
+        parts.Prompt.Answer = true;
+        await parts.Switch.SetAsync(project, on: true, default);
+
+        Assert.AreEqual("App references WebCondenser.Build 1.2.3, but the package has not been restored, so Compile on Build is not on. Take the reference out?", parts.Prompt.Asked.Last());
+        Assert.AreEqual(Plain, temp.Read("App/App.csproj"));
+        StringAssert.Contains(parts.Prompt.Told.Single(), "Compile on Build is off for App");
     }
 
     [TestMethod]

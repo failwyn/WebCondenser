@@ -26,6 +26,9 @@ internal interface IProjectPackages
 
     // Has Visual Studio install the package. Throws when it will not.
     Task InstallAsync(string project, string packageId, string version, CancellationToken cancellationToken);
+
+    // What NuGet's last restore of the project says about the package.
+    PackageRestore GetRestore(string project, string packageId);
 }
 
 internal interface ISolutionInfo
@@ -99,6 +102,8 @@ internal sealed class ProjectPackages : IProjectPackages
             p => p.Where(x => x.Path == project),
             p => p.AddPackageReference(packageId, version),
             cancellationToken);
+
+    public PackageRestore GetRestore(string project, string packageId) => PackageRestore.Read(project, packageId);
 }
 
 internal sealed class SolutionQuery : ISolutionInfo
