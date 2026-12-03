@@ -44,12 +44,12 @@ internal static class ProcessRunner
             startInfo.WorkingDirectory = workingDirectory;
         }
 
-        using Process process = Process.Start(startInfo)
+        using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start '{fileName}'.");
 
         // Read both streams while the process runs.
-        Task<string> output = process.StandardOutput.ReadToEndAsync();
-        Task<string> error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
 
         while (!process.WaitForExit(50))
         {
@@ -76,14 +76,14 @@ internal static class ProcessRunner
     // Quotes one argument the way the Windows C runtime parses a command line.
     public static string Quote(string argument)
     {
-        if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
+        if (argument.Length > 0 && argument.IndexOfAny([' ', '\t', '"']) < 0)
         {
             return argument;
         }
 
         var sb = new StringBuilder(argument.Length + 2).Append('"');
-        int backslashes = 0;
-        foreach (char c in argument)
+        var backslashes = 0;
+        foreach (var c in argument)
         {
             if (c == '\\')
             {

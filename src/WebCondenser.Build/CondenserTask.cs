@@ -31,7 +31,7 @@ public abstract class CondenserTask : ITask, ICancelableTask
 
     public bool Execute()
     {
-        string directory = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var directory = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (!ProjectProcessor.HasConfig(directory))
         {
             return true;
@@ -39,12 +39,12 @@ public abstract class CondenserTask : ITask, ICancelableTask
 
         // A project built for several target frameworks runs this once per framework, side by side.
         using var gate = new Mutex(false, "WebCondenser-" + Hash(directory));
-        bool held = false;
+        var held = false;
         try
         {
             try
             {
-                held = WaitHandle.WaitAny(new[] { gate, _cancel.Token.WaitHandle }) == 0;
+                held = WaitHandle.WaitAny([gate, _cancel.Token.WaitHandle]) == 0;
             }
             catch (AbandonedMutexException)
             {
@@ -76,7 +76,7 @@ public abstract class CondenserTask : ITask, ICancelableTask
 
     protected void Report(IEnumerable<Diagnostic> diagnostics)
     {
-        foreach (Diagnostic diagnostic in diagnostics)
+        foreach (var diagnostic in diagnostics)
         {
             Report(diagnostic);
         }
@@ -84,7 +84,7 @@ public abstract class CondenserTask : ITask, ICancelableTask
 
     protected void Report(Diagnostic diagnostic)
     {
-        string? file = string.IsNullOrEmpty(diagnostic.File) ? ProjectFile : diagnostic.File;
+        var file = string.IsNullOrEmpty(diagnostic.File) ? ProjectFile : diagnostic.File;
         switch (diagnostic.Severity)
         {
             case DiagnosticSeverity.Error:
@@ -102,8 +102,8 @@ public abstract class CondenserTask : ITask, ICancelableTask
 
     private static string Hash(string directory)
     {
-        using SHA256 sha = SHA256.Create();
-        byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(directory.ToUpperInvariant()));
+        using var sha = SHA256.Create();
+        var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(directory.ToUpperInvariant()));
         return BitConverter.ToString(hash, 0, 16).Replace("-", string.Empty);
     }
 }

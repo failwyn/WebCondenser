@@ -34,13 +34,13 @@ internal static class CssUrlRewriter
 
         foreach (Match match in Url.Matches(css))
         {
-            char quote = match.Groups[1].Success ? '"' : match.Groups[2].Success ? '\'' : '\0';
-            string raw = match.Groups[1].Success ? match.Groups[1].Value
+            var quote = match.Groups[1].Success ? '"' : match.Groups[2].Success ? '\'' : '\0';
+            var raw = match.Groups[1].Success ? match.Groups[1].Value
                 : match.Groups[2].Success ? match.Groups[2].Value
                 : match.Groups[3].Value;
-            string url = Unescape(raw).Trim();
+            var url = Unescape(raw).Trim();
 
-            string? rewritten = Rewrite(url, cssDirectory, outputDirectory);
+            var rewritten = Rewrite(url, cssDirectory, outputDirectory);
             if (rewritten == null || rewritten == url)
             {
                 continue;
@@ -65,8 +65,8 @@ internal static class CssUrlRewriter
         }
 
         var sb = new StringBuilder(text.Length + 64);
-        int position = 0;
-        foreach (TextEdit edit in edits)
+        var position = 0;
+        foreach (var edit in edits)
         {
             sb.Append(text, position, edit.Start - position).Append(edit.NewText);
             position = edit.Start + edit.Length;
@@ -83,9 +83,9 @@ internal static class CssUrlRewriter
             return null;
         }
 
-        int suffixStart = url.IndexOfAny(new[] { '?', '#' });
-        string path = suffixStart < 0 ? url : url.Substring(0, suffixStart);
-        string suffix = suffixStart < 0 ? string.Empty : url.Substring(suffixStart);
+        var suffixStart = url.IndexOfAny(['?', '#']);
+        var path = suffixStart < 0 ? url : url.Substring(0, suffixStart);
+        var suffix = suffixStart < 0 ? string.Empty : url.Substring(suffixStart);
         if (path.Length == 0)
         {
             return null;
@@ -93,8 +93,8 @@ internal static class CssUrlRewriter
 
         try
         {
-            string absolute = Path.GetFullPath(Path.Combine(cssDirectory, path));
-            string? relative = PathUtil.GetRelativePath(outputDirectory, absolute);
+            var absolute = Path.GetFullPath(Path.Combine(cssDirectory, path));
+            var relative = PathUtil.GetRelativePath(outputDirectory, absolute);
             return relative == null ? null : relative + suffix;
         }
         catch (Exception ex) when (FileProblem.IsBadPath(ex))
@@ -115,7 +115,7 @@ internal static class CssUrlRewriter
         }
 
         var sb = new StringBuilder(value.Length);
-        for (int i = 0; i < value.Length; i++)
+        for (var i = 0; i < value.Length; i++)
         {
             if (value[i] == '\\' && i + 1 < value.Length)
             {
@@ -136,7 +136,7 @@ internal static class CssUrlRewriter
         }
 
         var sb = new StringBuilder(url.Length + 4);
-        foreach (char c in url)
+        foreach (var c in url)
         {
             if (c == ' ' || c == '\t' || c == '(' || c == ')' || c == '"' || c == '\'' || c == '\\')
             {

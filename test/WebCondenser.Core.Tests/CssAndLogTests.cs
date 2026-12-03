@@ -42,7 +42,7 @@ public class CssAndLogTests
     [TestMethod]
     public void Nothing_changes_when_the_bundle_is_in_the_same_folder()
     {
-        string folder = Path.Combine(Root, "css");
+        var folder = Path.Combine(Root, "css");
 
         Assert.IsEmpty(CssUrlRewriter.GetEdits("a{background:url(img/a.png)}", folder, folder + Path.DirectorySeparatorChar));
     }
@@ -59,7 +59,7 @@ public class CssAndLogTests
     public void An_esbuild_error_is_parsed_with_its_location()
     {
         const string Log = "\u2718 [ERROR] Unexpected \"=\"\n\n    js/bad.js:2:8:\n      2 \u2502 var b = = 2;\n        \u2575         ^\n\n1 error\n";
-        string cwd = Path.Combine(Root, "app");
+        var cwd = Path.Combine(Root, "app");
         var diagnostics = new List<Diagnostic>();
 
         EsbuildRunner.ParseLog(Log, cwd, diagnostics);

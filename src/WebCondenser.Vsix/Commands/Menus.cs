@@ -22,13 +22,13 @@ internal static class Menus
     [VisualStudioContribution]
     public static MenuConfiguration WebCondenserMenu => new("WebCondenser")
     {
-        Placements = new[]
-        {
+        Placements =
+        [
             CommandPlacement.VsctParent(Shell, ItemContextGroup, priority: 0x0800),
             CommandPlacement.VsctParent(Shell, ProjectContextGroup, priority: 0x0800),
-        },
-        Children = new[]
-        {
+        ],
+        Children =
+        [
             MenuChild.Command<UpdateCommand>(),
             MenuChild.Command<RebuildCommand>(),
             MenuChild.Command<CleanCommand>(),
@@ -39,19 +39,19 @@ internal static class Menus
             MenuChild.Separator,
             MenuChild.Command<CompileOnBuildCommand>(),
             MenuChild.Command<SettingsCommand>(),
-        },
+        ],
     };
 
     // The menu under Extensions, beside those of other extensions.
     [VisualStudioContribution]
     public static MenuConfiguration ExtensionsMenu => new("WebCondenser")
     {
-        Placements = new[]
-        {
+        Placements =
+        [
             CommandPlacement.VsctParent(Shell, ExtensionMenusGroup, priority: 0x0800),
-        },
-        Children = new[]
-        {
+        ],
+        Children =
+        [
             MenuChild.Command<UpdateAllCommand>(),
             MenuChild.Separator,
             MenuChild.Command<UpdateCommand>(),
@@ -64,6 +64,6 @@ internal static class Menus
             MenuChild.Separator,
             MenuChild.Command<CompileOnBuildCommand>(),
             MenuChild.Command<SettingsCommand>(),
-        },
+        ],
     };
 }

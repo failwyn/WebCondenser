@@ -19,7 +19,7 @@ internal sealed class DownloadConsent
 
     public async Task<bool> AskAsync(EngineDownloadRequest request, CancellationToken cancellationToken)
     {
-        string key = EngineInfo.Of(request.Kind).DisplayName + " " + request.Version;
+        var key = EngineInfo.Of(request.Kind).DisplayName + " " + request.Version;
         lock (_declined)
         {
             // Asked once per session; a no is not asked again on every save.
@@ -29,7 +29,7 @@ internal sealed class DownloadConsent
             }
         }
 
-        bool approved = await _prompt.ConfirmAsync(
+        var approved = await _prompt.ConfirmAsync(
             $"This project asks for {key}, a version WebCondenser has no built-in checksum for. Its npm registry signature is valid.\n\nDownload it from {request.Url.Host} and run it?",
             cancellationToken).ConfigureAwait(false);
 

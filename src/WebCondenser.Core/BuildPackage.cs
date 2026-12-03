@@ -12,13 +12,13 @@ public static class BuildPackage
 
     private static string ReadVersion()
     {
-        string? version = typeof(BuildPackage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        var version = typeof(BuildPackage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (string.IsNullOrEmpty(version))
         {
             return "0.0.0";
         }
 
-        int build = version!.IndexOf('+');
+        var build = version!.IndexOf('+');
         return build < 0 ? version : version.Substring(0, build);
     }
 }

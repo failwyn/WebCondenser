@@ -58,23 +58,23 @@ public static class ProjectImport
 
     // The only parts of compilerconfig.json.defaults that are read: group and member.
     private static readonly KeyValuePair<string, string>[] UsedDefaults =
-    {
+    [
         new KeyValuePair<string, string>("compilers", "sass"),
         new KeyValuePair<string, string>("minifiers", "css"),
-    };
+    ];
 
     public static ImportResult Import(string projectDirectory, ImportOptions? options = null)
     {
         options ??= new ImportOptions();
-        string directory = Path.GetFullPath(projectDirectory);
-        string target = Path.Combine(directory, ProjectSettings.FileName);
+        var directory = Path.GetFullPath(projectDirectory);
+        var target = Path.Combine(directory, ProjectSettings.FileName);
         var diagnostics = new List<Diagnostic>();
         var imported = new List<string>();
 
         try
         {
-            string? targetText = File.Exists(target) ? TextFile.Read(target) : null;
-            ProjectSettings? existing = targetText == null ? null : ProjectSettings.Parse(targetText, target);
+            var targetText = File.Exists(target) ? TextFile.Read(target) : null;
+            var existing = targetText == null ? null : ProjectSettings.Parse(targetText, target);
             if (existing != null && existing.HasErrors)
             {
                 diagnostics.AddRange(existing.Diagnostics);
@@ -94,8 +94,8 @@ public static class ProjectImport
             }
 
             var sections = new List<Section>();
-            string? newline = targetText == null ? null : DetectNewline(targetText);
-            foreach (Section section in candidates.Where(s => File.Exists(s.SourceFile)))
+            var newline = targetText == null ? null : DetectNewline(targetText);
+            foreach (var section in candidates.Where(s => File.Exists(s.SourceFile)))
             {
                 if (section.AlreadyDefined)
                 {
@@ -107,7 +107,7 @@ public static class ProjectImport
                     continue;
                 }
 
-                string text = TextFile.Read(section.SourceFile);
+                var text = TextFile.Read(section.SourceFile);
                 if (!TryExtract(text, section, diagnostics))
                 {
                     continue;
@@ -123,13 +123,13 @@ public static class ProjectImport
             }
 
             newline ??= Environment.NewLine;
-            string blocks = string.Join("," + newline, sections.Select(s => Format(s, newline)));
-            string result = targetText == null
+            var blocks = string.Join("," + newline, sections.Select(s => Format(s, newline)));
+            var result = targetText == null
                 ? "{" + newline + blocks + newline + "}" + newline
                 : Insert(targetText, blocks, newline);
 
             // Check that the result reads back before writing it.
-            ProjectSettings check = ProjectSettings.Parse(result, target);
+            var check = ProjectSettings.Parse(result, target);
             if (check.HasErrors)
             {
                 diagnostics.AddRange(check.Diagnostics);
@@ -137,7 +137,7 @@ public static class ProjectImport
             }
 
             File.WriteAllText(target, result, Utf8);
-            foreach (Section section in sections)
+            foreach (var section in sections)
             {
                 imported.Add(section.SourceFile);
                 Retire(section.SourceFile, options.OldFiles);
@@ -164,12 +164,12 @@ public static class ProjectImport
     // Splits an old file into the comments above its value and the value itself.
     private static bool TryExtract(string text, Section section, List<Diagnostic> diagnostics)
     {
-        string name = Path.GetFileName(section.SourceFile);
+        var name = Path.GetFileName(section.SourceFile);
         object? parsed;
         try
         {
             parsed = Json.Parse(text);
-            bool rightShape = section.Open == '[' ? parsed.AsArray() != null : parsed.AsObject() != null;
+            var rightShape = section.Open == '[' ? parsed.AsArray() != null : parsed.AsObject() != null;
             if (!rightShape)
             {
                 diagnostics.Add(new Diagnostic(
@@ -186,8 +186,8 @@ public static class ProjectImport
             return false;
         }
 
-        int start = JsonText.SkipTrivia(text, 0);
-        int end = JsonText.FindClose(text, start, out _);
+        var start = JsonText.SkipTrivia(text, 0);
+        var end = JsonText.FindClose(text, start, out _);
         if (start >= text.Length || text[start] != section.Open || end < 0)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, $"{name} could not be read and was not imported.", section.SourceFile));
@@ -208,10 +208,10 @@ public static class ProjectImport
     private static void KeepUsedDefaults(string text, int open, Dictionary<string, object?> root, Section section)
     {
         var kept = new List<string>();
-        foreach (KeyValuePair<string, object?> group in root)
+        foreach (var group in root)
         {
-            string? used = UsedDefaults.FirstOrDefault(u => string.Equals(u.Key, group.Key, StringComparison.OrdinalIgnoreCase)).Value;
-            Dictionary<string, object?>? members = group.Value.AsObject();
+            var used = UsedDefaults.FirstOrDefault(u => string.Equals(u.Key, group.Key, StringComparison.OrdinalIgnoreCase)).Value;
+            var members = group.Value.AsObject();
             if (used == null || members == null)
             {
                 section.LeftOut.Add(group.Key);
@@ -223,17 +223,17 @@ public static class ProjectImport
                 .Select(k => group.Key + "." + k));
 
             if (members.ContainsKey(used)
-                && JsonText.FindMember(text, open, group.Key, out int groupName, out int groupOpen, out _)
-                && JsonText.FindMember(text, groupOpen, used, out int memberName, out int memberStart, out int memberEnd))
+                && JsonText.FindMember(text, open, group.Key, out var groupName, out var groupOpen, out _)
+                && JsonText.FindMember(text, groupOpen, used, out var memberName, out var memberStart, out var memberEnd))
             {
-                string outer = JsonText.LineIndent(text, groupName) ?? Indent;
-                string? inner = JsonText.LineIndent(text, memberName);
+                var outer = JsonText.LineIndent(text, groupName) ?? Indent;
+                var inner = JsonText.LineIndent(text, memberName);
                 if (inner == null || inner.Length <= outer.Length)
                 {
                     inner = outer + outer;
                 }
 
-                string member = text.Substring(memberName, memberEnd - memberName + 1);
+                var member = text.Substring(memberName, memberEnd - memberName + 1);
                 kept.Add(outer + Json.Quote(group.Key) + ": {\n" + inner + member + "\n" + outer + "}");
             }
         }
@@ -248,14 +248,14 @@ public static class ProjectImport
     private static string Format(Section section, string newline)
     {
         var sb = new StringBuilder();
-        foreach (string line in SplitLines(section.Leading))
+        foreach (var line in SplitLines(section.Leading))
         {
             sb.Append(Indent).Append(line.Trim()).Append(newline);
         }
 
         sb.Append(Indent).Append('"').Append(section.Property).Append("\": ");
-        string[] lines = SplitLines(section.Value);
-        for (int i = 0; i < lines.Length; i++)
+        var lines = SplitLines(section.Value);
+        for (var i = 0; i < lines.Length; i++)
         {
             if (i > 0)
             {
@@ -275,12 +275,12 @@ public static class ProjectImport
     // Appends the new members to the existing root object.
     private static string Insert(string targetText, string blocks, string newline)
     {
-        int open = JsonText.SkipTrivia(targetText, 0);
-        int close = JsonText.FindClose(targetText, open, out int last);
-        bool needsComma = last != open && targetText[last] != ',';
+        var open = JsonText.SkipTrivia(targetText, 0);
+        var close = JsonText.FindClose(targetText, open, out var last);
+        var needsComma = last != open && targetText[last] != ',';
 
-        string head = targetText.Substring(0, last + 1);
-        string between = targetText.Substring(last + 1, close - last - 1).TrimEnd();
+        var head = targetText.Substring(0, last + 1);
+        var between = targetText.Substring(last + 1, close - last - 1).TrimEnd();
         return head + (needsComma ? "," : string.Empty) + between + newline + blocks + newline + targetText.Substring(close);
     }
 
@@ -293,8 +293,8 @@ public static class ProjectImport
                 break;
 
             case ImportedFileAction.Backup:
-                string backup = file + ".bak";
-                for (int i = 1; File.Exists(backup); i++)
+                var backup = file + ".bak";
+                for (var i = 1; File.Exists(backup); i++)
                 {
                     backup = file + ".bak" + i;
                 }
@@ -307,13 +307,13 @@ public static class ProjectImport
     // Says which project files beside the config still name a file that was imported.
     private static void CheckProjectFiles(string directory, List<string> imported, List<Diagnostic> diagnostics)
     {
-        List<string> names = imported.Select(f => Path.GetFileName(f)).ToList();
+        var names = imported.Select(f => Path.GetFileName(f)).ToList();
         try
         {
-            foreach (string project in Directory.GetFiles(directory).Where(f => f.EndsWith("proj", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            foreach (var project in Directory.GetFiles(directory).Where(f => f.EndsWith("proj", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
-                string text = TextFile.Read(project);
-                List<string> named = names.Where(n => Mentions(text, n)).ToList();
+                var text = TextFile.Read(project);
+                var named = names.Where(n => Mentions(text, n)).ToList();
                 if (named.Count > 0)
                 {
                     diagnostics.Add(new Diagnostic(
@@ -332,11 +332,11 @@ public static class ProjectImport
     // True when the text names the file itself, not a longer name or one in another folder.
     private static bool Mentions(string text, string fileName)
     {
-        for (int i = text.IndexOf(fileName, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(fileName, i + 1, StringComparison.OrdinalIgnoreCase))
+        for (var i = text.IndexOf(fileName, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(fileName, i + 1, StringComparison.OrdinalIgnoreCase))
         {
-            char before = i == 0 ? ' ' : text[i - 1];
-            int after = i + fileName.Length;
-            bool startsHere = !IsNameCharacter(before) && before != '\\' && before != '/';
+            var before = i == 0 ? ' ' : text[i - 1];
+            var after = i + fileName.Length;
+            var startsHere = !IsNameCharacter(before) && before != '\\' && before != '/';
             if (startsHere && (after >= text.Length || !IsNameCharacter(text[after])))
             {
                 return true;
@@ -349,7 +349,7 @@ public static class ProjectImport
     private static bool IsNameCharacter(char c) => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-';
 
     private static string[] SplitLines(string text) =>
-        text.Length == 0 ? Array.Empty<string>() : text.Replace("\r\n", "\n").Split('\n');
+        text.Length == 0 ? [] : text.Replace("\r\n", "\n").Split('\n');
 
     private static string DetectNewline(string text) => text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
 
@@ -376,6 +376,6 @@ public static class ProjectImport
         public string Value { get; set; } = string.Empty;
 
         // Parts of the old file that were not carried over.
-        public List<string> LeftOut { get; } = new List<string>();
+        public List<string> LeftOut { get; } = [];
     }
 }

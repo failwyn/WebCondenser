@@ -22,7 +22,7 @@ public class LightningMinifyTests
         new Bundle(
             config.Length > 0 ? config : ConfigFile,
             output,
-            new[] { "a" + Path.GetExtension(output) },
+            ["a" + Path.GetExtension(output)],
             new MinifySettings(engine == null ? null : new Dictionary<string, object?> { ["engine"] = engine }));
 
     private static BundleProcessor NewProcessor(bool withLightning = true) => new BundleProcessor(new BundleProcessorOptions
@@ -37,8 +37,8 @@ public class LightningMinifyTests
     [TestMethod]
     public void A_bundles_own_engine_wins_over_the_projects_and_scripts_stay_with_esbuild()
     {
-        ProjectSettings lightning = Settings("{ \"cssMinifier\": \"LightningCSS\" }");
-        ProjectSettings none = Settings("{ }");
+        var lightning = Settings("{ \"cssMinifier\": \"LightningCSS\" }");
+        var none = Settings("{ }");
         var warnings = new List<Diagnostic>();
 
         Assert.IsTrue(CssMinifier.UsesLightningCss(NewBundle("out/a.min.css"), lightning, warnings));
@@ -93,30 +93,30 @@ public class LightningMinifyTests
         using var temp = new TempDir();
         temp.Write("css/first.css", First);
         temp.Write("css/second.css", Second);
-        string config = temp.File("bundleconfig.json");
-        Bundle byLightning = new Bundle(config, "out/lightning.min.css", new[] { "css/first.css", "css/second.css" },
+        var config = temp.File("bundleconfig.json");
+        var byLightning = new Bundle(config, "out/lightning.min.css", ["css/first.css", "css/second.css"],
             new MinifySettings(new Dictionary<string, object?> { ["engine"] = "lightningcss" }), sourceMap: true);
-        Bundle byEsbuild = new Bundle(config, "out/esbuild.min.css", new[] { "css/first.css", "css/second.css" }, sourceMap: true);
+        var byEsbuild = new Bundle(config, "out/esbuild.min.css", ["css/first.css", "css/second.css"], sourceMap: true);
 
-        BundleResult lightning = NewProcessor().Process(byLightning);
-        BundleResult esbuild = NewProcessor().Process(byEsbuild);
+        var lightning = NewProcessor().Process(byLightning);
+        var esbuild = NewProcessor().Process(byEsbuild);
 
         Assert.IsEmpty(lightning.Diagnostics, Problems(lightning));
         Assert.IsEmpty(esbuild.Diagnostics, Problems(esbuild));
-        string fromLightning = temp.Read("out/lightning.min.css").Replace("\r\n", "\n");
-        string fromEsbuild = temp.Read("out/esbuild.min.css").Replace("\r\n", "\n");
+        var fromLightning = temp.Read("out/lightning.min.css").Replace("\r\n", "\n");
+        var fromEsbuild = temp.Read("out/esbuild.min.css").Replace("\r\n", "\n");
         StringAssert.StartsWith(fromLightning, "/*! licence of the first */\n.a{color:red}.b{margin:0}\n.c{color:#00f}\n/*# sourceMappingURL=lightning.min.css.map */");
         StringAssert.Contains(fromEsbuild, ".a{color:red}/*! licence of the first */.b{margin:0}", "esbuild leaves the banner where it stood");
         Assert.DoesNotContain("plain comment", fromLightning);
 
-        SourceMap map = SourceMap.Parse(temp.Read("out/lightning.min.css.map"), temp.File("out"));
+        var map = SourceMap.Parse(temp.Read("out/lightning.min.css.map"), temp.File("out"));
         CollectionAssert.AreEqual(new[] { temp.File("css/first.css"), temp.File("css/second.css") }, map.Sources);
         StringAssert.Contains(temp.Read("out/lightning.min.css.map"), "\"sources\":[\"../css/first.css\",\"../css/second.css\"]");
         Assert.DoesNotContain("sourcesContent", temp.Read("out/lightning.min.css.map"));
-        Assert.IsTrue(map.TryLookup(1, fromLightning.Split('\n')[1].IndexOf(".b{", StringComparison.Ordinal), out Segment second));
+        Assert.IsTrue(map.TryLookup(1, fromLightning.Split('\n')[1].IndexOf(".b{", StringComparison.Ordinal), out var second));
         Assert.AreEqual(0, second.Source);
         Assert.AreEqual(2, second.SrcLine, ".b is on the third line of the first file");
-        Assert.IsTrue(map.TryLookup(2, 0, out Segment third));
+        Assert.IsTrue(map.TryLookup(2, 0, out var third));
         Assert.AreEqual(1, third.Source);
         Assert.AreEqual(1, third.SrcLine);
     }
@@ -132,7 +132,7 @@ public class LightningMinifyTests
             "{ \"outputFileName\": \"out/optout.min.css\", \"inputFiles\": [ \"css/first.css\" ], \"minify\": { \"engine\": \"esbuild\" } }, " +
             "{ \"outputFileName\": \"out/quiet.min.css\", \"inputFiles\": [ \"css/first.css\" ], \"minify\": { \"commentMode\": \"none\" } } ] }");
 
-        ConfigProcessResult result = NewProcessor().ProcessProject(temp.Path);
+        var result = NewProcessor().ProcessProject(temp.Path);
 
         Assert.IsEmpty(result.AllDiagnostics.ToList(), string.Join(Environment.NewLine, result.AllDiagnostics.Select(d => d.ToString())));
         StringAssert.StartsWith(temp.Read("out/norm.min.css"), "/*! licence of the first */\n.a{color:red}.b{margin:0}");
@@ -154,17 +154,17 @@ public class LightningMinifyTests
             new MinifySettings(new Dictionary<string, object?> { ["enabled"] = true, ["engine"] = "lightningcss" }),
             new Dictionary<string, object?> { ["sourceMap"] = true });
 
-        CompileResult compiled = compiler.Process(entry);
-        BundleResult bundled = NewProcessor().Process(new Bundle(temp.File("bundleconfig.json"), "out/all.min.css", new[] { "css/site.css" },
+        var compiled = compiler.Process(entry);
+        var bundled = NewProcessor().Process(new Bundle(temp.File("bundleconfig.json"), "out/all.min.css", ["css/site.css"],
             new MinifySettings(new Dictionary<string, object?> { ["engine"] = "lightningcss" }), sourceMap: true));
 
         Assert.IsEmpty(compiled.Diagnostics, string.Join(Environment.NewLine, compiled.Diagnostics.Select(d => d.ToString())));
         Assert.IsEmpty(bundled.Diagnostics, Problems(bundled));
         Assert.AreEqual(".a{color:red}.b{margin:0}", temp.Read("css/site.min.css").Trim(), "the minified copy of a compiled stylesheet takes the engine too");
         Assert.DoesNotContain("sourceMappingURL=data", temp.Read("out/all.min.css"));
-        SourceMap map = SourceMap.Parse(temp.Read("out/all.min.css.map"), temp.File("out"));
+        var map = SourceMap.Parse(temp.Read("out/all.min.css.map"), temp.File("out"));
         CollectionAssert.Contains(map.Sources, temp.File("scss/site.scss"));
-        Assert.IsTrue(map.TryLookup(0, temp.Read("out/all.min.css").IndexOf(".b{", StringComparison.Ordinal), out Segment rule));
+        Assert.IsTrue(map.TryLookup(0, temp.Read("out/all.min.css").IndexOf(".b{", StringComparison.Ordinal), out var rule));
         Assert.AreEqual(temp.File("scss/site.scss"), map.Sources[rule.Source]);
         Assert.AreEqual(3, rule.SrcLine);
     }
@@ -174,13 +174,13 @@ public class LightningMinifyTests
     public void What_lightning_css_cannot_read_is_reported_against_the_file_and_line()
     {
         using var temp = new TempDir();
-        string input = temp.Write("css/old.css", ".a { color: red; }\n.ie {\n  *zoom: 1;\n  margin: 0;\n}\n");
-        var bundle = new Bundle(temp.File("bundleconfig.json"), "out/old.min.css", new[] { "css/old.css" }, new MinifySettings(new Dictionary<string, object?> { ["engine"] = "lightningcss" }));
+        var input = temp.Write("css/old.css", ".a { color: red; }\n.ie {\n  *zoom: 1;\n  margin: 0;\n}\n");
+        var bundle = new Bundle(temp.File("bundleconfig.json"), "out/old.min.css", ["css/old.css"], new MinifySettings(new Dictionary<string, object?> { ["engine"] = "lightningcss" }));
 
-        BundleResult result = NewProcessor().Process(bundle);
+        var result = NewProcessor().Process(bundle);
 
         Assert.IsTrue(result.Success, Problems(result));
-        Diagnostic warning = result.Diagnostics.Single();
+        var warning = result.Diagnostics.Single();
         Assert.AreEqual(DiagnosticCodes.EngineWarning, warning.Code);
         Assert.AreEqual(input, warning.File);
         Assert.AreEqual(3, warning.Line);
@@ -193,9 +193,9 @@ public class LightningMinifyTests
     {
         using var temp = new TempDir();
         temp.Write("css/first.css", First);
-        var bundle = new Bundle(temp.File("bundleconfig.json"), "out/a.min.css", new[] { "css/first.css" }, new MinifySettings(new Dictionary<string, object?> { ["engine"] = "lightningcss" }));
+        var bundle = new Bundle(temp.File("bundleconfig.json"), "out/a.min.css", ["css/first.css"], new MinifySettings(new Dictionary<string, object?> { ["engine"] = "lightningcss" }));
 
-        BundleResult result = NewProcessor(withLightning: false).Process(bundle);
+        var result = NewProcessor(withLightning: false).Process(bundle);
 
         Assert.IsFalse(result.Success);
         Assert.AreEqual(DiagnosticCodes.EngineMissing, result.Diagnostics.Single().Code);

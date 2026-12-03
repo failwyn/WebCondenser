@@ -15,8 +15,8 @@ public static class ProjectConfigEditor
     // Writes a starter webcondenser.json with empty compile and bundle lists.
     public static ProjectFileEdit Create(string projectDirectory)
     {
-        string directory = Path.GetFullPath(projectDirectory);
-        string file = Path.Combine(directory, ProjectSettings.FileName);
+        var directory = Path.GetFullPath(projectDirectory);
+        var file = Path.Combine(directory, ProjectSettings.FileName);
         var diagnostics = new List<Diagnostic>();
         try
         {
@@ -27,7 +27,7 @@ public static class ProjectConfigEditor
             }
 
             // Empty lists in a new file would switch the old files off.
-            string[] old = new[] { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName }
+            var old = new[] { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName }
                 .Where(name => File.Exists(Path.Combine(directory, name)))
                 .ToArray();
             if (old.Length > 0)
@@ -53,15 +53,15 @@ public static class ProjectConfigEditor
     // Adds a Sass file to the compile list, in whichever file holds that list. The stylesheet goes beside it unless outputFile names another place.
     public static ProjectFileEdit AddCompileEntry(string projectDirectory, string inputFile, string? outputFile = null)
     {
-        string directory = Path.GetFullPath(projectDirectory);
-        string file = Path.Combine(directory, ProjectSettings.FileName);
+        var directory = Path.GetFullPath(projectDirectory);
+        var file = Path.Combine(directory, ProjectSettings.FileName);
         var diagnostics = new List<Diagnostic>();
         try
         {
-            string input = Path.GetFullPath(Path.Combine(directory, inputFile));
-            string name = Path.GetFileName(input);
-            string extension = Path.GetExtension(input);
-            string? problem =
+            var input = Path.GetFullPath(Path.Combine(directory, inputFile));
+            var name = Path.GetFileName(input);
+            var extension = Path.GetExtension(input);
+            var problem =
                 !extension.Equals(".scss", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".sass", StringComparison.OrdinalIgnoreCase)
                     ? $"only .scss and .sass files can be compiled; '{name}' was not added."
                 : name.StartsWith("_", StringComparison.Ordinal)
@@ -69,8 +69,8 @@ public static class ProjectConfigEditor
                 : !File.Exists(input)
                     ? $"'{input}' was not found."
                 : null;
-            string? relativeInput = problem == null ? Relative(directory, input) : null;
-            string? relativeOutput = relativeInput == null
+            var relativeInput = problem == null ? Relative(directory, input) : null;
+            var relativeOutput = relativeInput == null
                 ? null
                 : outputFile == null ? Path.ChangeExtension(relativeInput, ".css") : Relative(directory, Path.GetFullPath(Path.Combine(directory, outputFile)));
             if (problem == null && (relativeInput == null || relativeOutput == null))
@@ -84,15 +84,15 @@ public static class ProjectConfigEditor
                 return new ProjectFileEdit(file, false, diagnostics);
             }
 
-            CompileConfigResult current = CompileConfig.LoadProject(directory);
+            var current = CompileConfig.LoadProject(directory);
             if (!current.Success)
             {
                 return new ProjectFileEdit(current.SourceFile ?? file, false, current.AllDiagnostics.ToList());
             }
 
             // The old file stays in charge until it is imported.
-            string legacy = Path.Combine(directory, CompileConfig.DefaultFileName);
-            bool inLegacy = !current.Settings.DefinesCompile && File.Exists(legacy);
+            var legacy = Path.Combine(directory, CompileConfig.DefaultFileName);
+            var inLegacy = !current.Settings.DefinesCompile && File.Exists(legacy);
             file = inLegacy ? legacy : file;
             if (current.Entries.Any(e => string.Equals(e.InputPath, input, StringComparison.OrdinalIgnoreCase)))
             {
@@ -100,7 +100,7 @@ public static class ProjectConfigEditor
                 return new ProjectFileEdit(file, false, diagnostics);
             }
 
-            string item = "{ \"inputFile\": " + Json.Quote(relativeInput!) + ", \"outputFile\": " + Json.Quote(relativeOutput!) + " }";
+            var item = "{ \"inputFile\": " + Json.Quote(relativeInput!) + ", \"outputFile\": " + Json.Quote(relativeOutput!) + " }";
             return Write(file, "compile", inLegacy, diagnostics, (text, list, newline) => JsonText.AddItem(text, list, item, newline), item);
         }
         catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
@@ -113,18 +113,18 @@ public static class ProjectConfigEditor
     // Adds a script or stylesheet to the bundle that writes outputFile, starting that bundle when there is none.
     public static ProjectFileEdit AddBundleInput(string projectDirectory, string inputFile, string outputFile)
     {
-        string directory = Path.GetFullPath(projectDirectory);
-        string file = Path.Combine(directory, ProjectSettings.FileName);
+        var directory = Path.GetFullPath(projectDirectory);
+        var file = Path.Combine(directory, ProjectSettings.FileName);
         var diagnostics = new List<Diagnostic>();
         try
         {
-            string input = Path.GetFullPath(Path.Combine(directory, inputFile));
-            string output = Path.GetFullPath(Path.Combine(directory, outputFile));
-            string name = Path.GetFileName(input);
-            AssetKind kind = KindOf(input);
-            string? relativeInput = Relative(directory, input);
-            string? relativeOutput = Relative(directory, output);
-            string? problem =
+            var input = Path.GetFullPath(Path.Combine(directory, inputFile));
+            var output = Path.GetFullPath(Path.Combine(directory, outputFile));
+            var name = Path.GetFileName(input);
+            var kind = KindOf(input);
+            var relativeInput = Relative(directory, input);
+            var relativeOutput = Relative(directory, output);
+            var problem =
                 kind == AssetKind.Unknown
                     ? $"only .js and .css files can be bundled; '{name}' was not added."
                 : !File.Exists(input)
@@ -142,26 +142,26 @@ public static class ProjectConfigEditor
                 return new ProjectFileEdit(file, false, diagnostics);
             }
 
-            BundleConfigResult current = BundleConfig.LoadProject(directory);
+            var current = BundleConfig.LoadProject(directory);
             if (!current.Success)
             {
                 return new ProjectFileEdit(current.SourceFile ?? file, false, current.AllDiagnostics.ToList());
             }
 
             // The old file stays in charge until it is imported.
-            string legacy = Path.Combine(directory, BundleConfig.DefaultFileName);
-            bool inLegacy = !current.Settings.DefinesBundles && File.Exists(legacy);
+            var legacy = Path.Combine(directory, BundleConfig.DefaultFileName);
+            var inLegacy = !current.Settings.DefinesBundles && File.Exists(legacy);
             file = inLegacy ? legacy : file;
 
-            int index = current.Bundles.ToList().FindIndex(b => string.Equals(b.OutputFile, output, StringComparison.OrdinalIgnoreCase));
+            var index = current.Bundles.ToList().FindIndex(b => string.Equals(b.OutputFile, output, StringComparison.OrdinalIgnoreCase));
             if (index >= 0 && InputResolver.Resolve(current.Bundles[index]).Files.Contains(input, StringComparer.OrdinalIgnoreCase))
             {
                 diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, DiagnosticCodes.AlreadyPresent, $"{relativeInput} is already in {relativeOutput}.", file));
                 return new ProjectFileEdit(file, false, diagnostics);
             }
 
-            string quoted = Json.Quote(relativeInput!);
-            string bundle = "{\n  \"outputFileName\": " + Json.Quote(relativeOutput!) + ",\n  \"inputFiles\": [\n    " + quoted + "\n  ]\n}";
+            var quoted = Json.Quote(relativeInput!);
+            var bundle = "{\n  \"outputFileName\": " + Json.Quote(relativeOutput!) + ",\n  \"inputFiles\": [\n    " + quoted + "\n  ]\n}";
             return Write(file, "bundles", inLegacy, diagnostics, (text, list, newline) =>
             {
                 if (index < 0)
@@ -169,12 +169,12 @@ public static class ProjectConfigEditor
                     return JsonText.AddItem(text, list, bundle, newline);
                 }
 
-                if (!JsonText.FindElement(text, list, index, out int entry, out _) || text[entry] != '{')
+                if (!JsonText.FindElement(text, list, index, out var entry, out _) || text[entry] != '{')
                 {
                     return text;
                 }
 
-                return JsonText.FindMember(text, entry, "inputFiles", out _, out int inputs, out _) && text[inputs] == '['
+                return JsonText.FindMember(text, entry, "inputFiles", out _, out var inputs, out _) && text[inputs] == '['
                     ? JsonText.AddItem(text, inputs, quoted, newline)
                     : JsonText.SetMember(text, entry, "inputFiles", "[\n  " + quoted + "\n]", newline);
             }, bundle);
@@ -189,9 +189,9 @@ public static class ProjectConfigEditor
     // Changes the list named section, or the old file's root list, and writes the file when the result reads back.
     private static ProjectFileEdit Write(string file, string section, bool inLegacy, List<Diagnostic> diagnostics, Func<string, int, string, string> change, string firstItem)
     {
-        string? original = File.Exists(file) ? TextFile.Read(file) : null;
-        string newline = original == null ? Environment.NewLine : JsonText.NewlineOf(original);
-        string list = "[\n  " + JsonText.Indent(firstItem, "  ", "\n") + "\n]";
+        var original = File.Exists(file) ? TextFile.Read(file) : null;
+        var newline = original == null ? Environment.NewLine : JsonText.NewlineOf(original);
+        var list = "[\n  " + JsonText.Indent(firstItem, "  ", "\n") + "\n]";
         string text;
         if (original == null)
         {
@@ -199,14 +199,14 @@ public static class ProjectConfigEditor
         }
         else
         {
-            int root = JsonText.SkipTrivia(original, 0);
-            int open = root;
-            bool hasList = inLegacy || (JsonText.FindMember(original, root, section, out _, out open, out _) && original[open] == '[');
+            var root = JsonText.SkipTrivia(original, 0);
+            var open = root;
+            var hasList = inLegacy || (JsonText.FindMember(original, root, section, out _, out open, out _) && original[open] == '[');
             text = hasList ? change(original, open, newline) : JsonText.SetMember(original, root, section, list, newline);
         }
 
-        ProjectSettings? parsed = inLegacy ? null : ProjectSettings.Parse(text, file);
-        bool reads = parsed == null
+        var parsed = inLegacy ? null : ProjectSettings.Parse(text, file);
+        var reads = parsed == null
             ? Reads(text)
             : !parsed.HasErrors && (section == "compile" ? parsed.DefinesCompile : parsed.DefinesBundles);
         if (!reads || text == original)
@@ -231,8 +231,8 @@ public static class ProjectConfigEditor
         }
     }
 
-    private static string Starter(string newline) => string.Join(newline, new[]
-    {
+    private static string Starter(string newline) => string.Join(newline,
+    [
         "{",
         "  // Sass files to compile, each to one stylesheet.",
         "  \"compile\": [",
@@ -245,12 +245,12 @@ public static class ProjectConfigEditor
         "  ]",
         "}",
         string.Empty,
-    });
+    ]);
 
     // The path below the folder, written with forward slashes; null when it is not below it.
     private static string? Relative(string directory, string path)
     {
-        string prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? path.Substring(prefix.Length).Replace('\\', '/') : null;
     }
 

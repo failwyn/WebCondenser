@@ -7,7 +7,7 @@ namespace WebCondenser.Internal;
 // The Sass options of a compile entry, as command-line flags.
 internal sealed class SassOptions
 {
-    private static readonly char[] ListSeparators = { ';', ',' };
+    private static readonly char[] ListSeparators = [';', ','];
 
     public bool SourceMap { get; private set; }
 
@@ -24,7 +24,7 @@ internal sealed class SassOptions
     // The browsers to add vendor prefixes for, as a browserslist query; null for none.
     public string? AutoPrefix { get; private set; }
 
-    public List<string> LoadPaths { get; } = new List<string>();
+    public List<string> LoadPaths { get; } = [];
 
     public static SassOptions FromEntry(CompileEntry entry, ICollection<Diagnostic>? diagnostics)
     {
@@ -39,7 +39,7 @@ internal sealed class SassOptions
         options.QuietDeps = !entry.Options.ContainsKey("quietDeps") || IsTrue(entry.GetOption("quietDeps"), true);
         options.RelativeUrls = !entry.Options.ContainsKey("relativeUrls") || IsTrue(entry.GetOption("relativeUrls"), true);
 
-        string? style = entry.GetOption("style");
+        var style = entry.GetOption("style");
         if (string.Equals(style, "compressed", StringComparison.OrdinalIgnoreCase))
         {
             options.Compressed = true;
@@ -81,7 +81,7 @@ internal sealed class SassOptions
         }
 
         yield return "--style=" + (Compressed ? "compressed" : "expanded");
-        foreach (string path in LoadPaths)
+        foreach (var path in LoadPaths)
         {
             yield return "--load-path=" + path;
         }
@@ -92,7 +92,7 @@ internal sealed class SassOptions
     }
 
     private static bool IsTrue(string? value, bool defaultValue) =>
-        bool.TryParse(value, out bool parsed) ? parsed : defaultValue;
+        bool.TryParse(value, out var parsed) ? parsed : defaultValue;
 
     private static void Warn(CompileEntry entry, ICollection<Diagnostic>? diagnostics, string message) =>
         diagnostics?.Add(new Diagnostic(

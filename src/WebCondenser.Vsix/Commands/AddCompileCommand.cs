@@ -35,29 +35,29 @@ internal sealed class AddCompileCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        string? file = await Selection.GetPathAsync(context, cancellationToken);
+        var file = await Selection.GetPathAsync(context, cancellationToken);
         if (file == null || !File.Exists(file))
         {
             return;
         }
 
-        IReadOnlyList<string> projects = await _watcher.GetProjectDirectoriesAsync(cancellationToken);
-        string? directory = Selection.ProjectOf(file, projects);
+        var projects = await _watcher.GetProjectDirectoriesAsync(cancellationToken);
+        var directory = Selection.ProjectOf(file, projects);
         if (directory == null)
         {
             await this.Extensibility.Shell().ShowPromptAsync($"{Path.GetFileName(file)} is not in a project of this solution.", PromptOptions.OK, cancellationToken);
             return;
         }
 
-        ProjectFileEdit edit = await Task.Run(() => ProjectConfigEditor.AddCompileEntry(directory, file), cancellationToken);
-        foreach (Diagnostic diagnostic in edit.Diagnostics)
+        var edit = await Task.Run(() => ProjectConfigEditor.AddCompileEntry(directory, file), cancellationToken);
+        foreach (var diagnostic in edit.Diagnostics)
         {
             _log.Write(diagnostic);
         }
 
         if (!edit.Changed)
         {
-            string? reason = edit.Diagnostics.Select(d => d.Message).FirstOrDefault();
+            var reason = edit.Diagnostics.Select(d => d.Message).FirstOrDefault();
             if (reason != null)
             {
                 await this.Extensibility.Shell().ShowPromptAsync(reason, PromptOptions.OK, cancellationToken);
@@ -66,7 +66,7 @@ internal sealed class AddCompileCommand : Command
             return;
         }
 
-        string relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
+        var relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
         _log.Write($"[{Path.GetFileName(directory)}] added {relative} to {Path.GetFileName(edit.File)}");
         await _watcher.RefreshAsync(cancellationToken);
         await _builder.BuildAsync(directory, force: false, quiet: false, cancellationToken);

@@ -20,8 +20,8 @@ public sealed class ProjectWatcherOptions
 // Watches a project folder and asks for one build per burst of changes to its sources or config files.
 public sealed class ProjectWatcher : IDisposable
 {
-    private static readonly string[] SourceExtensions = { ".js", ".mjs", ".cjs", ".css", ".scss", ".sass" };
-    private static readonly string[] IgnoredFolders = { "node_modules", "bin", "obj", ".git", ".vs" };
+    private static readonly string[] SourceExtensions = [".js", ".mjs", ".cjs", ".css", ".scss", ".sass"];
+    private static readonly string[] IgnoredFolders = ["node_modules", "bin", "obj", ".git", ".vs"];
 
     private readonly Func<IReadOnlyCollection<string>, CancellationToken, Task> _build;
     private readonly ProjectWatcherOptions _options;
@@ -97,14 +97,14 @@ public sealed class ProjectWatcher : IDisposable
     // A source or config file of this project that the tool did not write itself.
     internal bool IsRelevant(string file)
     {
-        string full = Path.GetFullPath(file);
+        var full = Path.GetFullPath(file);
         if (!full.StartsWith(ProjectDirectory + Path.DirectorySeparatorChar, PathUtil.PathComparison))
         {
             return false;
         }
 
-        string relative = full.Substring(ProjectDirectory.Length + 1);
-        string[] parts = relative.Split(Path.DirectorySeparatorChar);
+        var relative = full.Substring(ProjectDirectory.Length + 1);
+        var parts = relative.Split(Path.DirectorySeparatorChar);
         if (parts.Take(parts.Length - 1).Any(p => IgnoredFolders.Contains(p, StringComparer.OrdinalIgnoreCase)))
         {
             return false;
@@ -169,7 +169,7 @@ public sealed class ProjectWatcher : IDisposable
                 return;
             }
 
-            changes = _pending.Contains(string.Empty) ? Array.Empty<string>() : _pending.ToArray();
+            changes = _pending.Contains(string.Empty) ? [] : _pending.ToArray();
             _pending.Clear();
             _building = true;
         }

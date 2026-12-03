@@ -34,20 +34,20 @@ public sealed class BuildTask : CondenserTask
 
     // Generated files in the content folder that the project does not list yet.
     [Output]
-    public string[] NewContent { get; private set; } = Array.Empty<string>();
+    public string[] NewContent { get; private set; } = [];
 
     internal Func<EngineResolverOptions> EngineOptions { get; set; } = EngineResolverOptions.FromEnvironment;
 
     protected override bool Run(string directory)
     {
-        ProjectSettings settings = ProjectSettings.Load(directory);
+        var settings = ProjectSettings.Load(directory);
         if (settings.HasErrors)
         {
             Report(settings.Diagnostics);
             return false;
         }
 
-        string? target = string.IsNullOrWhiteSpace(Target) ? null : Target!.Trim();
+        var target = string.IsNullOrWhiteSpace(Target) ? null : Target!.Trim();
         if (target != null && !ProjectSettings.IsValidTarget(target))
         {
             Report(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.SettingsInvalid, $"WebCondenserTarget '{target}' is not a target; use for example es2020 or chrome100,firefox100."));
@@ -77,7 +77,7 @@ public sealed class BuildTask : CondenserTask
             options.Engines.AllowDownload = false;
         }
 
-        ProjectResult? result = ProjectBuild.RunAsync(directory, new Host(this, directory), options, Cancellation).GetAwaiter().GetResult();
+        var result = ProjectBuild.RunAsync(directory, new Host(this, directory), options, Cancellation).GetAwaiter().GetResult();
         if (result == null)
         {
             return false;
@@ -91,14 +91,14 @@ public sealed class BuildTask : CondenserTask
     {
         if (string.IsNullOrWhiteSpace(ContentFolder))
         {
-            return Array.Empty<string>();
+            return [];
         }
 
-        string folder = Path.Combine(directory, ContentFolder!.Trim()) + Path.DirectorySeparatorChar;
+        var folder = Path.Combine(directory, ContentFolder!.Trim()) + Path.DirectorySeparatorChar;
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (string file in KnownFiles ?? Array.Empty<string>())
+            foreach (var file in KnownFiles ?? [])
             {
                 known.Add(Path.GetFullPath(Path.Combine(directory, file)));
             }
@@ -113,7 +113,7 @@ public sealed class BuildTask : CondenserTask
         catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
         {
             Message(MessageImportance.Low, "WebCondenser: the generated files could not be listed. " + ex.Message);
-            return Array.Empty<string>();
+            return [];
         }
     }
 
@@ -134,7 +134,7 @@ public sealed class BuildTask : CondenserTask
 
         public void Report(Diagnostic diagnostic)
         {
-            bool engine = diagnostic.Code == DiagnosticCodes.EngineMissing || diagnostic.Code == DiagnosticCodes.EngineChanged;
+            var engine = diagnostic.Code == DiagnosticCodes.EngineMissing || diagnostic.Code == DiagnosticCodes.EngineChanged;
             _task.Report(_declined && engine
                 ? new Diagnostic(
                     diagnostic.Severity,
@@ -162,7 +162,7 @@ public sealed class BuildTask : CondenserTask
 
     private void Report(string directory, string output, IReadOnlyList<string> written, IReadOnlyList<Diagnostic> diagnostics)
     {
-        foreach (string file in written)
+        foreach (var file in written)
         {
             Message(MessageImportance.High, "WebCondenser -> " + Relative(directory, file));
         }

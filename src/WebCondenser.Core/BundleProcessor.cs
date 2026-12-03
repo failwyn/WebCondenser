@@ -80,7 +80,7 @@ public sealed class BundleProcessor
         // A broken settings file stops the run.
         if (!config.Settings.HasErrors)
         {
-            foreach (Bundle bundle in config.Bundles)
+            foreach (var bundle in config.Bundles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 results.Add(Process(bundle, config.Settings, cancellationToken));
@@ -97,7 +97,7 @@ public sealed class BundleProcessor
             throw new ArgumentNullException(nameof(bundle));
         }
 
-        ProjectSettings settings = ProjectSettings.Load(bundle.BaseDirectory);
+        var settings = ProjectSettings.Load(bundle.BaseDirectory);
         if (settings.HasErrors)
         {
             var failed = new BundleResult(bundle);
@@ -105,7 +105,7 @@ public sealed class BundleProcessor
             return failed;
         }
 
-        BundleResult result = Process(bundle, settings, cancellationToken);
+        var result = Process(bundle, settings, cancellationToken);
         result.DiagnosticList.InsertRange(0, settings.Diagnostics);
         return result;
     }
@@ -129,15 +129,15 @@ public sealed class BundleProcessor
     internal static IReadOnlyList<string> GeneratedFiles(Bundle bundle, IReadOnlyList<string> inputs)
     {
         var files = new List<string>();
-        AssetKind kind = bundle.Kind;
+        var kind = bundle.Kind;
         if (kind == AssetKind.Html)
         {
             return files;
         }
 
-        bool minify = bundle.Minify.Enabled && kind != AssetKind.Unknown;
-        string output = bundle.OutputFile;
-        bool inPlace = inputs.Count == 1 && string.Equals(inputs[0], output, PathUtil.PathComparison);
+        var minify = bundle.Minify.Enabled && kind != AssetKind.Unknown;
+        var output = bundle.OutputFile;
+        var inPlace = inputs.Count == 1 && string.Equals(inputs[0], output, PathUtil.PathComparison);
         if (!inPlace && (!minify || !bundle.OutputIsMinFile))
         {
             files.Add(output);
@@ -174,12 +174,12 @@ public sealed class BundleProcessor
         }
 
         var problems = new List<Diagnostic>();
-        IReadOnlyList<string> inputs = InputResolver.Resolve(bundle, problems).Files;
+        var inputs = InputResolver.Resolve(bundle, problems).Files;
 
         // Without the full input list, a file to delete could be a source.
         if (problems.Any(p => p.Severity == DiagnosticSeverity.Error))
         {
-            foreach (Diagnostic problem in problems.Where(p => p.Severity == DiagnosticSeverity.Error))
+            foreach (var problem in problems.Where(p => p.Severity == DiagnosticSeverity.Error))
             {
                 diagnostics?.Add(problem);
             }
@@ -187,7 +187,7 @@ public sealed class BundleProcessor
             return deleted;
         }
 
-        foreach (string file in GeneratedFiles(bundle, inputs))
+        foreach (var file in GeneratedFiles(bundle, inputs))
         {
             if (!File.Exists(file))
             {
@@ -204,7 +204,7 @@ public sealed class BundleProcessor
 
     private void ProcessCore(Bundle bundle, ProjectSettings settings, BundleResult result, CancellationToken cancellationToken)
     {
-        AssetKind kind = bundle.Kind;
+        var kind = bundle.Kind;
         if (kind == AssetKind.Html)
         {
             result.Add(Warning(bundle, DiagnosticCodes.HtmlNotSupported, "HTML bundling and minification are not supported; this entry was skipped."));
@@ -217,7 +217,7 @@ public sealed class BundleProcessor
             return;
         }
 
-        IReadOnlyList<string> inputs = InputResolver.Resolve(bundle, result.DiagnosticList).Files;
+        var inputs = InputResolver.Resolve(bundle, result.DiagnosticList).Files;
 
         // A pattern that cannot be read would leave files out of the bundle.
         if (!result.Success)
@@ -231,15 +231,15 @@ public sealed class BundleProcessor
             return;
         }
 
-        bool minify = bundle.Minify.Enabled;
+        var minify = bundle.Minify.Enabled;
         if (minify && kind == AssetKind.Unknown)
         {
             result.Add(Warning(bundle, DiagnosticCodes.OutputTypeNotSupported, "only .js and .css outputs can be minified; the files were concatenated only."));
             minify = false;
         }
 
-        string outputFile = bundle.OutputFile;
-        bool isBundle = inputs.Count > 1 || !string.Equals(inputs[0], outputFile, PathUtil.PathComparison);
+        var outputFile = bundle.OutputFile;
+        var isBundle = inputs.Count > 1 || !string.Equals(inputs[0], outputFile, PathUtil.PathComparison);
         if (isBundle && (!minify || !bundle.OutputIsMinFile))
         {
             Write(outputFile, Encode(bundle, Concatenate(bundle, inputs)), result, touchWhenUnchanged: false);
@@ -258,12 +258,12 @@ public sealed class BundleProcessor
 
     private static string Concatenate(Bundle bundle, IReadOnlyList<string> inputs)
     {
-        bool adjust = bundle.Minify.AdjustRelativePaths;
-        string outputDirectory = Path.GetDirectoryName(bundle.OutputFile)!;
+        var adjust = bundle.Minify.AdjustRelativePaths;
+        var outputDirectory = Path.GetDirectoryName(bundle.OutputFile)!;
         var sb = new StringBuilder();
-        foreach (string input in inputs)
+        foreach (var input in inputs)
         {
-            string content = TextFile.Read(input);
+            var content = TextFile.Read(input);
             if (adjust && input.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
             {
                 content = CssUrlRewriter.Apply(content, CssUrlRewriter.GetEdits(content, Path.GetDirectoryName(input)!, outputDirectory));
@@ -282,8 +282,8 @@ public sealed class BundleProcessor
 
     private void Minify(Bundle bundle, IReadOnlyList<string> inputs, ProjectSettings settings, BundleResult result, CancellationToken cancellationToken)
     {
-        string minFile = bundle.MinFile;
-        string mapFile = minFile + ".map";
+        var minFile = bundle.MinFile;
+        var mapFile = minFile + ".map";
 
         if (!_options.Force && IsUpToDate(bundle, settings, inputs, minFile, mapFile) && _inputs.Matches(minFile, inputs))
         {
@@ -291,11 +291,11 @@ public sealed class BundleProcessor
             return;
         }
 
-        bool lightning = CssMinifier.UsesLightningCss(bundle, settings, result.DiagnosticList);
-        string? engine = lightning ? _options.LightningCssPath : _options.EsbuildPath;
+        var lightning = CssMinifier.UsesLightningCss(bundle, settings, result.DiagnosticList);
+        var engine = lightning ? _options.LightningCssPath : _options.EsbuildPath;
         if (string.IsNullOrEmpty(engine) || !File.Exists(engine))
         {
-            string name = EngineInfo.Of(lightning ? EngineKind.LightningCss : EngineKind.Esbuild).DisplayName;
+            var name = EngineInfo.Of(lightning ? EngineKind.LightningCss : EngineKind.Esbuild).DisplayName;
             result.Add(new Diagnostic(
                 DiagnosticSeverity.Error,
                 DiagnosticCodes.EngineMissing,
@@ -305,8 +305,8 @@ public sealed class BundleProcessor
         }
 
         // Most specific wins: the bundle's minify.target, then webcondenser.json, then the host's default.
-        EsbuildSettings esbuildSettings = EsbuildSettings.FromBundle(bundle, settings.Target ?? _options.DefaultTarget, result.DiagnosticList);
-        string temp = Path.Combine(_options.TempDirectory ?? Path.GetTempPath(), "WebCondenser", Guid.NewGuid().ToString("N"));
+        var esbuildSettings = EsbuildSettings.FromBundle(bundle, settings.Target ?? _options.DefaultTarget, result.DiagnosticList);
+        var temp = Path.Combine(_options.TempDirectory ?? Path.GetTempPath(), "WebCondenser", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         try
         {
@@ -318,7 +318,7 @@ public sealed class BundleProcessor
                 ReportWarnings = _options.ReportEngineWarnings,
             };
 
-            EngineRunResult run = minifier.Minify(request, cancellationToken);
+            var run = minifier.Minify(request, cancellationToken);
             result.DiagnosticList.AddRange(run.Diagnostics);
             if (!run.Success)
             {
@@ -331,12 +331,12 @@ public sealed class BundleProcessor
                 return;
             }
 
-            string content = Join(bundle, inputs, run.Parts, minFile, out SourceMap? map);
+            var content = Join(bundle, inputs, run.Parts, minFile, out var map);
             Write(minFile, Encode(bundle, content), result, touchWhenUnchanged: true);
             _inputs.Remember(minFile, inputs);
             if (map != null)
             {
-                string json = map.ToJson(Path.GetDirectoryName(mapFile)!, Path.GetFileName(minFile), bundle.SourceMapRootPath);
+                var json = map.ToJson(Path.GetDirectoryName(mapFile)!, Path.GetFileName(minFile), bundle.SourceMapRootPath);
                 Write(mapFile, Utf8.GetBytes(json), result, touchWhenUnchanged: false);
             }
         }
@@ -355,17 +355,17 @@ public sealed class BundleProcessor
     // Joins the minified parts in config order and merges their source maps.
     private static string Join(Bundle bundle, IReadOnlyList<string> inputs, List<string> parts, string minFile, out SourceMap? merged)
     {
-        bool css = bundle.Kind == AssetKind.Css;
-        bool adjust = css && bundle.Minify.AdjustRelativePaths;
-        string outputDirectory = Path.GetDirectoryName(bundle.OutputFile)!;
+        var css = bundle.Kind == AssetKind.Css;
+        var adjust = css && bundle.Minify.AdjustRelativePaths;
+        var outputDirectory = Path.GetDirectoryName(bundle.OutputFile)!;
         merged = bundle.SourceMap ? new SourceMap() : null;
         var sb = new StringBuilder();
-        bool charset = false;
+        var charset = false;
 
-        for (int i = 0; i < parts.Count; i++)
+        for (var i = 0; i < parts.Count; i++)
         {
-            string text = File.ReadAllText(parts[i], Utf8);
-            SourceMap? map = merged == null
+            var text = File.ReadAllText(parts[i], Utf8);
+            var map = merged == null
                 ? null
                 : SourceMap.Parse(File.ReadAllText(parts[i] + ".map", Utf8), Path.GetDirectoryName(parts[i])!);
 
@@ -387,7 +387,7 @@ public sealed class BundleProcessor
 
             if (adjust)
             {
-                List<TextEdit> edits = CssUrlRewriter.GetEdits(text, Path.GetDirectoryName(inputs[i])!, outputDirectory);
+                var edits = CssUrlRewriter.GetEdits(text, Path.GetDirectoryName(inputs[i])!, outputDirectory);
                 if (edits.Count > 0)
                 {
                     if (map != null)
@@ -408,11 +408,11 @@ public sealed class BundleProcessor
             merged?.Append(map!, CountLines(text));
         }
 
-        string content = sb.ToString().TrimEnd();
+        var content = sb.ToString().TrimEnd();
         if (charset)
         {
             content = CharsetRule + "\n" + content;
-            merged?.Lines.Insert(0, new List<Segment>());
+            merged?.Lines.Insert(0, []);
         }
 
         if (merged != null)
@@ -422,7 +422,7 @@ public sealed class BundleProcessor
                 merged.Lines.RemoveAt(merged.Lines.Count - 1);
             }
 
-            string url = PathUtil.EscapeUrlPath(Path.GetFileName(minFile) + ".map");
+            var url = PathUtil.EscapeUrlPath(Path.GetFileName(minFile) + ".map");
             content += css ? "\n/*# sourceMappingURL=" + url + " */" : "\n//# sourceMappingURL=" + url;
         }
 
@@ -432,7 +432,7 @@ public sealed class BundleProcessor
     private static void ApplyEditsToMap(string text, List<TextEdit> edits, SourceMap map)
     {
         var lineStarts = new List<int> { 0 };
-        for (int i = 0; i < text.Length; i++)
+        for (var i = 0; i < text.Length; i++)
         {
             if (text[i] == '\n')
             {
@@ -441,10 +441,10 @@ public sealed class BundleProcessor
         }
 
         // Right to left, so earlier columns stay valid.
-        for (int i = edits.Count - 1; i >= 0; i--)
+        for (var i = edits.Count - 1; i >= 0; i--)
         {
-            TextEdit edit = edits[i];
-            int line = lineStarts.BinarySearch(edit.Start);
+            var edit = edits[i];
+            var line = lineStarts.BinarySearch(edit.Start);
             if (line < 0)
             {
                 line = ~line - 1;
@@ -456,8 +456,8 @@ public sealed class BundleProcessor
 
     private static int CountLines(string text)
     {
-        int count = 0;
-        foreach (char c in text)
+        var count = 0;
+        foreach (var c in text)
         {
             if (c == '\n')
             {
@@ -475,7 +475,7 @@ public sealed class BundleProcessor
             return false;
         }
 
-        DateTime output = File.GetLastWriteTimeUtc(minFile);
+        var output = File.GetLastWriteTimeUtc(minFile);
         if (File.Exists(bundle.ConfigFile) && File.GetLastWriteTimeUtc(bundle.ConfigFile) >= output)
         {
             return false;
@@ -497,14 +497,14 @@ public sealed class BundleProcessor
             return;
         }
 
-        string target = source + ".gz";
-        bool sourceChanged = result.WrittenFiles.Contains(source, PathUtil.PathComparer);
+        var target = source + ".gz";
+        var sourceChanged = result.WrittenFiles.Contains(source, PathUtil.PathComparer);
         if (!sourceChanged && File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source))
         {
             return;
         }
 
-        byte[] content = File.ReadAllBytes(source);
+        var content = File.ReadAllBytes(source);
 
         // Runtimes compress to different bytes, so the copy is compared by what it holds.
         if (File.Exists(target) && Holds(target, content))
@@ -529,7 +529,7 @@ public sealed class BundleProcessor
         {
             using var gzip = new GZipStream(File.OpenRead(gzipFile), CompressionMode.Decompress);
             var buffer = new byte[81920];
-            int position = 0;
+            var position = 0;
             int read;
             while ((read = gzip.Read(buffer, 0, buffer.Length)) > 0)
             {
@@ -538,7 +538,7 @@ public sealed class BundleProcessor
                     return false;
                 }
 
-                for (int i = 0; i < read; i++)
+                for (var i = 0; i < read; i++)
                 {
                     if (buffer[i] != content[position + i])
                     {

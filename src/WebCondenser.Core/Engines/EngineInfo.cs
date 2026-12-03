@@ -9,20 +9,20 @@ namespace WebCondenser.Engines;
 public sealed class EngineInfo
 {
     private static readonly EngineInfo[] Known =
-    {
+    [
         new EngineInfo(
             EngineKind.Esbuild, "esbuild", "esbuild", "0.28.2", "@esbuild/win32-{0}", "package/", "esbuild.exe",
-            new[] { "esbuild.exe" },
-            new[] { "esbuild.exe" }),
+            ["esbuild.exe"],
+            ["esbuild.exe"]),
         new EngineInfo(
             EngineKind.Sass, "sass", "Dart Sass", "1.108.2", "sass-embedded-win32-{0}", "package/dart-sass/", "src/dart.exe",
-            new[] { "src/dart.exe", "src/sass.snapshot" },
-            new[] { "src/dart.exe", "src/sass.snapshot", "src/LICENSE" }),
+            ["src/dart.exe", "src/sass.snapshot"],
+            ["src/dart.exe", "src/sass.snapshot", "src/LICENSE"]),
         new EngineInfo(
             EngineKind.LightningCss, "lightningcss", "Lightning CSS", "1.33.0", "lightningcss-cli-win32-{0}-msvc", "package/", "lightningcss.exe",
-            new[] { "lightningcss.exe" },
-            new[] { "lightningcss.exe", "LICENSE" }),
-    };
+            ["lightningcss.exe"],
+            ["lightningcss.exe", "LICENSE"]),
+    ];
 
     private readonly string _package;
 

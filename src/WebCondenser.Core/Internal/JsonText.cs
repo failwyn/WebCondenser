@@ -16,19 +16,19 @@ internal static class JsonText
     {
         while (index < text.Length)
         {
-            char c = text[index];
+            var c = text[index];
             if (char.IsWhiteSpace(c) || c == ByteOrderMark)
             {
                 index++;
             }
             else if (c == '/' && index + 1 < text.Length && text[index + 1] == '/')
             {
-                int end = text.IndexOf('\n', index);
+                var end = text.IndexOf('\n', index);
                 index = end < 0 ? text.Length : end + 1;
             }
             else if (c == '/' && index + 1 < text.Length && text[index + 1] == '*')
             {
-                int end = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
+                var end = text.IndexOf("*/", index + 2, StringComparison.Ordinal);
                 index = end < 0 ? text.Length : end + 2;
             }
             else
@@ -44,8 +44,8 @@ internal static class JsonText
     public static int FindClose(string text, int open, out int lastSignificant)
     {
         lastSignificant = open;
-        int depth = 0;
-        int i = open;
+        var depth = 0;
+        var i = open;
         while (i < text.Length)
         {
             i = SkipTrivia(text, i);
@@ -54,10 +54,10 @@ internal static class JsonText
                 break;
             }
 
-            char c = text[i];
+            var c = text[i];
             if (c == '"' || c == '\'')
             {
-                int end = SkipString(text, i);
+                var end = SkipString(text, i);
                 if (end < 0)
                 {
                     return -1;
@@ -88,8 +88,8 @@ internal static class JsonText
     public static bool FindMember(string text, int open, string name, out int nameStart, out int valueStart, out int valueEnd)
     {
         nameStart = valueStart = valueEnd = -1;
-        bool found = false;
-        int i = open + 1;
+        var found = false;
+        var i = open + 1;
         while (true)
         {
             i = SkipTrivia(text, i);
@@ -98,15 +98,15 @@ internal static class JsonText
                 return found;
             }
 
-            int nameEnd = SkipString(text, i);
-            int colon = nameEnd < 0 ? text.Length : SkipTrivia(text, nameEnd);
+            var nameEnd = SkipString(text, i);
+            var colon = nameEnd < 0 ? text.Length : SkipTrivia(text, nameEnd);
             if (colon >= text.Length || text[colon] != ':')
             {
                 return found;
             }
 
-            int start = SkipTrivia(text, colon + 1);
-            int end = FindValueEnd(text, start);
+            var start = SkipTrivia(text, colon + 1);
+            var end = FindValueEnd(text, start);
             if (end < 0)
             {
                 return found;
@@ -132,7 +132,7 @@ internal static class JsonText
     // Gives a member of the object opening at text[open] a new value, adds it, or takes it out when value is null.
     public static string SetMember(string text, int open, string name, string? value, string newline, bool addFirst = false)
     {
-        if (!FindMember(text, open, name, out int nameStart, out int valueStart, out int valueEnd))
+        if (!FindMember(text, open, name, out var nameStart, out var valueStart, out var valueEnd))
         {
             return value == null ? text : AddItem(text, open, Json.Quote(name) + ": " + value, newline, addFirst);
         }
@@ -145,16 +145,16 @@ internal static class JsonText
     // True when the object opening at text[open] has no members.
     public static bool IsEmptyObject(string text, int open)
     {
-        int close = FindClose(text, open, out int last);
+        var close = FindClose(text, open, out var last);
         return close >= 0 && last == open;
     }
 
     // Adds a member or element to the object or array opening at text[open]; an item of several '\n' lines is indented to fit.
     public static string AddItem(string text, int open, string member, string newline, bool first = false)
     {
-        int close = FindClose(text, open, out int last);
-        bool empty = last == open;
-        bool comma = !empty && text[last] != ',';
+        var close = FindClose(text, open, out var last);
+        var empty = last == open;
+        var comma = !empty && text[last] != ',';
         if (text.IndexOf('\n', open, close - open) < 0)
         {
             member = string.Join(" ", member.Split('\n').Select(line => line.Trim()));
@@ -163,13 +163,13 @@ internal static class JsonText
                 : text.Substring(0, last + 1) + (comma ? "," : string.Empty) + text.Substring(last + 1, close - last - 1).TrimEnd() + " " + member + " " + text.Substring(close);
         }
 
-        string closeIndent = LineIndent(text, close) ?? string.Empty;
-        string indent = (empty ? null : LineIndent(text, SkipTrivia(text, open + 1))) ?? closeIndent + "  ";
-        string between = text.Substring(last + 1, close - last - 1).TrimEnd();
+        var closeIndent = LineIndent(text, close) ?? string.Empty;
+        var indent = (empty ? null : LineIndent(text, SkipTrivia(text, open + 1))) ?? closeIndent + "  ";
+        var between = text.Substring(last + 1, close - last - 1).TrimEnd();
         member = Indent(member, indent, newline);
         if (first)
         {
-            string after = empty ? between + newline + closeIndent + text.Substring(close) : "," + text.Substring(open + 1);
+            var after = empty ? between + newline + closeIndent + text.Substring(close) : "," + text.Substring(open + 1);
             return text.Substring(0, open + 1) + newline + indent + member + after;
         }
 
@@ -184,8 +184,8 @@ internal static class JsonText
     public static bool FindElement(string text, int open, int index, out int start, out int end)
     {
         start = end = -1;
-        int i = open + 1;
-        for (int at = 0; ; at++)
+        var i = open + 1;
+        for (var at = 0; ; at++)
         {
             i = SkipTrivia(text, i);
             if (i >= text.Length || text[i] == ']')
@@ -193,7 +193,7 @@ internal static class JsonText
                 return false;
             }
 
-            int last = FindValueEnd(text, i);
+            var last = FindValueEnd(text, i);
             if (last < 0)
             {
                 return false;
@@ -216,8 +216,8 @@ internal static class JsonText
 
     private static string RemoveMember(string text, int open, int start, int valueEnd)
     {
-        int end = SkipBlanks(text, valueEnd + 1);
-        bool followed = end < text.Length && text[end] == ',';
+        var end = SkipBlanks(text, valueEnd + 1);
+        var followed = end < text.Length && text[end] == ',';
         if (followed)
         {
             end++;
@@ -226,7 +226,7 @@ internal static class JsonText
         {
             // The last member takes the comma before it along.
             end = valueEnd + 1;
-            int before = start - 1;
+            var before = start - 1;
             while (before > open && char.IsWhiteSpace(text[before]))
             {
                 before--;
@@ -238,9 +238,9 @@ internal static class JsonText
             }
         }
 
-        string? indent = LineIndent(text, start);
-        int rest = SkipBlanks(text, end);
-        bool endsLine = rest >= text.Length || text[rest] == '\r' || text[rest] == '\n';
+        var indent = LineIndent(text, start);
+        var rest = SkipBlanks(text, end);
+        var endsLine = rest >= text.Length || text[rest] == '\r' || text[rest] == '\n';
         if (indent != null && endsLine)
         {
             // The member had the line to itself.
@@ -269,7 +269,7 @@ internal static class JsonText
     // The whitespace before text[index] when nothing else precedes it on its line, otherwise null.
     public static string? LineIndent(string text, int index)
     {
-        int start = index;
+        var start = index;
         while (start > 0 && (text[start - 1] == ' ' || text[start - 1] == '\t'))
         {
             start--;
@@ -286,7 +286,7 @@ internal static class JsonText
             return -1;
         }
 
-        char c = text[start];
+        var c = text[start];
         if (c == '{' || c == '[')
         {
             return FindClose(text, start, out _);
@@ -297,7 +297,7 @@ internal static class JsonText
             return SkipString(text, start) - 1;
         }
 
-        int i = start;
+        var i = start;
         while (i < text.Length && !char.IsWhiteSpace(text[i]) && text[i] != ',' && text[i] != '}' && text[i] != ']' && text[i] != '/')
         {
             i++;
@@ -309,8 +309,8 @@ internal static class JsonText
     // Returns the index just past the closing quote, or -1 when the string never ends.
     private static int SkipString(string text, int start)
     {
-        char quote = text[start];
-        for (int i = start + 1; i < text.Length; i++)
+        var quote = text[start];
+        for (var i = start + 1; i < text.Length; i++)
         {
             if (text[i] == '\\')
             {

@@ -14,7 +14,7 @@ public sealed class ProjectSettings
     public const string FileName = "webcondenser.json";
 
     private readonly Dictionary<string, string> _engines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    private readonly List<Diagnostic> _diagnostics = new List<Diagnostic>();
+    private readonly List<Diagnostic> _diagnostics = [];
 
     private ProjectSettings(string? file)
     {
@@ -54,11 +54,11 @@ public sealed class ProjectSettings
     public static bool IsValidTarget(string target) => EsbuildSettings.IsValidTarget(target);
 
     public string? GetEngineVersion(EngineKind kind) =>
-        _engines.TryGetValue(EngineInfo.Of(kind).Name, out string? version) ? version : null;
+        _engines.TryGetValue(EngineInfo.Of(kind).Name, out var version) ? version : null;
 
     public static ProjectSettings Load(string directory)
     {
-        string file = Path.Combine(Path.GetFullPath(directory), FileName);
+        var file = Path.Combine(Path.GetFullPath(directory), FileName);
         if (!System.IO.File.Exists(file))
         {
             return new ProjectSettings(null);
@@ -97,16 +97,16 @@ public sealed class ProjectSettings
             return settings;
         }
 
-        if (root.TryGetValue("engines", out object? enginesValue) && enginesValue != null)
+        if (root.TryGetValue("engines", out var enginesValue) && enginesValue != null)
         {
-            Dictionary<string, object?>? engines = enginesValue.AsObject();
+            var engines = enginesValue.AsObject();
             if (engines == null)
             {
                 settings.Error("'engines' must be an object such as { \"esbuild\": \"0.28.2\" }.");
             }
             else
             {
-                foreach (KeyValuePair<string, object?> engine in engines)
+                foreach (var engine in engines)
                 {
                     if (EngineInfo.Named(engine.Key) == null)
                     {
@@ -128,7 +128,7 @@ public sealed class ProjectSettings
             }
         }
 
-        if (root.TryGetValue("target", out object? targetValue) && targetValue != null)
+        if (root.TryGetValue("target", out var targetValue) && targetValue != null)
         {
             if (targetValue is string target && EsbuildSettings.IsValidTarget(target))
             {
@@ -140,7 +140,7 @@ public sealed class ProjectSettings
             }
         }
 
-        if (root.TryGetValue("cssMinifier", out object? minifier) && minifier != null)
+        if (root.TryGetValue("cssMinifier", out var minifier) && minifier != null)
         {
             if (minifier is string name && Internal.CssMinifier.IsKnown(name))
             {
@@ -152,7 +152,7 @@ public sealed class ProjectSettings
             }
         }
 
-        if (root.TryGetValue("bundles", out object? bundles) && bundles != null)
+        if (root.TryGetValue("bundles", out var bundles) && bundles != null)
         {
             settings.BundleEntries = bundles.AsArray();
             if (settings.BundleEntries == null)
@@ -161,7 +161,7 @@ public sealed class ProjectSettings
             }
         }
 
-        if (root.TryGetValue("compile", out object? compile) && compile != null)
+        if (root.TryGetValue("compile", out var compile) && compile != null)
         {
             settings.CompileEntries = compile.AsArray();
             if (settings.CompileEntries == null)
@@ -170,7 +170,7 @@ public sealed class ProjectSettings
             }
         }
 
-        if (root.TryGetValue("compileDefaults", out object? defaults) && defaults != null)
+        if (root.TryGetValue("compileDefaults", out var defaults) && defaults != null)
         {
             settings.CompileDefaults = defaults.AsObject();
             if (settings.CompileDefaults == null)

@@ -25,11 +25,11 @@ internal sealed class SourceMap
     private readonly Dictionary<string, int> _nameIndex = new Dictionary<string, int>(StringComparer.Ordinal);
 
     // Absolute file paths, or URLs kept as written.
-    public List<string> Sources { get; } = new List<string>();
+    public List<string> Sources { get; } = [];
 
-    public List<string> Names { get; } = new List<string>();
+    public List<string> Names { get; } = [];
 
-    public List<List<Segment>> Lines { get; } = new List<List<Segment>>();
+    public List<List<Segment>> Lines { get; } = [];
 
     // The text of each source, in step with Sources; null when the map carried none.
     public List<string?>? Contents { get; set; }
@@ -37,7 +37,7 @@ internal sealed class SourceMap
     // "sources" are resolved against mapDirectory.
     public static SourceMap Parse(string json, string mapDirectory)
     {
-        Dictionary<string, object?> root = Json.Parse(json).AsObject()
+        var root = Json.Parse(json).AsObject()
             ?? throw new FormatException("The source map is not a JSON object.");
         if (root.ContainsKey("sections"))
         {
@@ -45,13 +45,13 @@ internal sealed class SourceMap
         }
 
         var map = new SourceMap();
-        string sourceRoot = root.GetString("sourceRoot") ?? string.Empty;
-        foreach (object? source in root.Get("sources").AsArray() ?? new List<object?>())
+        var sourceRoot = root.GetString("sourceRoot") ?? string.Empty;
+        foreach (var source in root.Get("sources").AsArray() ?? [])
         {
             map.AddSource(ResolveSource(mapDirectory, sourceRoot, source as string ?? string.Empty));
         }
 
-        foreach (object? name in root.Get("names").AsArray() ?? new List<object?>())
+        foreach (var name in root.Get("names").AsArray() ?? [])
         {
             map.Names.Add(name as string ?? string.Empty);
         }
@@ -72,11 +72,11 @@ internal sealed class SourceMap
         _sourceIndex.Clear();
         Contents = null;
         AddSource(source);
-        foreach (List<Segment> line in Lines)
+        foreach (var line in Lines)
         {
-            for (int i = 0; i < line.Count; i++)
+            for (var i = 0; i < line.Count; i++)
             {
-                Segment s = line[i];
+                var s = line[i];
                 if (s.Source > 0)
                 {
                     s.Source = 0;
@@ -91,12 +91,12 @@ internal sealed class SourceMap
     {
         while (Lines.Count < at)
         {
-            Lines.Add(new List<Segment>());
+            Lines.Add([]);
         }
 
-        for (int i = 0; i < count; i++)
+        for (var i = 0; i < count; i++)
         {
-            Lines.Insert(at, new List<Segment>());
+            Lines.Insert(at, []);
         }
     }
 
@@ -104,19 +104,19 @@ internal sealed class SourceMap
     public SourceMap Through(SourceMap upstream)
     {
         var result = new SourceMap();
-        foreach (string source in upstream.Sources)
+        foreach (var source in upstream.Sources)
         {
             result.AddSource(source);
         }
 
         result.Contents = upstream.Contents == null ? null : new List<string?>(upstream.Contents);
-        foreach (List<Segment> line in Lines)
+        foreach (var line in Lines)
         {
             var segments = new List<Segment>(line.Count);
-            foreach (Segment s in line)
+            foreach (var s in line)
             {
                 var mapped = new Segment { GenCol = s.GenCol, Source = -1, Name = -1 };
-                if (s.Source >= 0 && upstream.TryLookup(s.SrcLine, s.SrcCol, out Segment origin))
+                if (s.Source >= 0 && upstream.TryLookup(s.SrcLine, s.SrcCol, out var origin))
                 {
                     mapped.Source = origin.Source;
                     mapped.SrcLine = origin.SrcLine;
@@ -144,7 +144,7 @@ internal sealed class SourceMap
             return sourceRoot.Length > 0 && !PathUtil.HasUrlScheme(raw) ? sourceRoot.TrimEnd('/') + "/" + raw : raw;
         }
 
-        string path = raw.IndexOf('%') >= 0 ? Uri.UnescapeDataString(raw) : raw;
+        var path = raw.IndexOf('%') >= 0 ? Uri.UnescapeDataString(raw) : raw;
         if (sourceRoot.Length > 0)
         {
             path = sourceRoot.TrimEnd('/', '\\') + "/" + path;
@@ -179,11 +179,11 @@ internal sealed class SourceMap
         int i = 0, n = mappings.Length;
         while (i < n)
         {
-            char c = mappings[i];
+            var c = mappings[i];
             if (c == ';')
             {
                 Lines.Add(line);
-                line = new List<Segment>();
+                line = [];
                 genCol = 0;
                 i++;
                 continue;
@@ -231,8 +231,8 @@ internal sealed class SourceMap
                 throw new FormatException("The source map mappings are truncated.");
             }
 
-            char c = s[pos++];
-            int digit = c < 128 ? Base64Values[c] : -1;
+            var c = s[pos++];
+            var digit = c < 128 ? Base64Values[c] : -1;
             if (digit < 0)
             {
                 throw new FormatException("The source map mappings contain an invalid character.");
@@ -251,10 +251,10 @@ internal sealed class SourceMap
 
     private static void WriteVlq(StringBuilder sb, int value)
     {
-        int v = value < 0 ? ((-value) << 1) | 1 : value << 1;
+        var v = value < 0 ? ((-value) << 1) | 1 : value << 1;
         do
         {
-            int digit = v & 31;
+            var digit = v & 31;
             v >>= 5;
             if (v > 0)
             {
@@ -269,12 +269,12 @@ internal sealed class SourceMap
     private static sbyte[] BuildDecodeTable()
     {
         var table = new sbyte[128];
-        for (int i = 0; i < table.Length; i++)
+        for (var i = 0; i < table.Length; i++)
         {
             table[i] = -1;
         }
 
-        for (int i = 0; i < Base64.Length; i++)
+        for (var i = 0; i < Base64.Length; i++)
         {
             table[Base64[i]] = (sbyte)i;
         }
@@ -286,10 +286,10 @@ internal sealed class SourceMap
     public void Append(SourceMap other, int lineCount)
     {
         var sourceRemap = new int[other.Sources.Count];
-        for (int i = 0; i < sourceRemap.Length; i++)
+        for (var i = 0; i < sourceRemap.Length; i++)
         {
-            string source = other.Sources[i];
-            if (!_sourceIndex.TryGetValue(source, out int index))
+            var source = other.Sources[i];
+            if (!_sourceIndex.TryGetValue(source, out var index))
             {
                 index = Sources.Count;
                 Sources.Add(source);
@@ -300,10 +300,10 @@ internal sealed class SourceMap
         }
 
         var nameRemap = new int[other.Names.Count];
-        for (int i = 0; i < nameRemap.Length; i++)
+        for (var i = 0; i < nameRemap.Length; i++)
         {
-            string name = other.Names[i];
-            if (!_nameIndex.TryGetValue(name, out int index))
+            var name = other.Names[i];
+            if (!_nameIndex.TryGetValue(name, out var index))
             {
                 index = Names.Count;
                 Names.Add(name);
@@ -313,14 +313,14 @@ internal sealed class SourceMap
             nameRemap[i] = index;
         }
 
-        for (int l = 0; l < lineCount; l++)
+        for (var l = 0; l < lineCount; l++)
         {
             var segments = new List<Segment>();
             if (l < other.Lines.Count)
             {
-                foreach (Segment s in other.Lines[l])
+                foreach (var s in other.Lines[l])
                 {
-                    Segment copy = s;
+                    var copy = s;
                     if (copy.Source >= 0)
                     {
                         copy.Source = copy.Source < sourceRemap.Length ? sourceRemap[copy.Source] : -1;
@@ -341,9 +341,9 @@ internal sealed class SourceMap
 
     public void AppendEmptyLines(int count)
     {
-        for (int i = 0; i < count; i++)
+        for (var i = 0; i < count; i++)
         {
-            Lines.Add(new List<Segment>());
+            Lines.Add([]);
         }
     }
 
@@ -363,12 +363,12 @@ internal sealed class SourceMap
             return;
         }
 
-        List<Segment> segments = Lines[line];
-        int end = column + oldLength;
-        int delta = newLength - oldLength;
-        for (int i = segments.Count - 1; i >= 0; i--)
+        var segments = Lines[line];
+        var end = column + oldLength;
+        var delta = newLength - oldLength;
+        for (var i = segments.Count - 1; i >= 0; i--)
         {
-            Segment s = segments[i];
+            var s = segments[i];
             if (s.GenCol >= end)
             {
                 s.GenCol += delta;
@@ -401,7 +401,7 @@ internal sealed class SourceMap
         }
 
         sb.Append(",\"sources\":[");
-        for (int i = 0; i < Sources.Count; i++)
+        for (var i = 0; i < Sources.Count; i++)
         {
             if (i > 0)
             {
@@ -414,7 +414,7 @@ internal sealed class SourceMap
         if (Contents != null)
         {
             sb.Append("],\"sourcesContent\":[");
-            for (int i = 0; i < Sources.Count; i++)
+            for (var i = 0; i < Sources.Count; i++)
             {
                 if (i > 0)
                 {
@@ -433,7 +433,7 @@ internal sealed class SourceMap
         }
 
         sb.Append("],\"names\":[");
-        for (int i = 0; i < Names.Count; i++)
+        for (var i = 0; i < Names.Count; i++)
         {
             if (i > 0)
             {
@@ -456,23 +456,23 @@ internal sealed class SourceMap
             return source;
         }
 
-        string? relative = PathUtil.GetRelativePath(mapDirectory, source);
+        var relative = PathUtil.GetRelativePath(mapDirectory, source);
         return relative != null ? PathUtil.EscapeUrlPath(relative) : new Uri(source).AbsoluteUri;
     }
 
     private void AppendMappings(StringBuilder sb)
     {
         int src = 0, srcLine = 0, srcCol = 0, name = 0;
-        for (int l = 0; l < Lines.Count; l++)
+        for (var l = 0; l < Lines.Count; l++)
         {
             if (l > 0)
             {
                 sb.Append(';');
             }
 
-            int genCol = 0;
-            bool first = true;
-            foreach (Segment s in Lines[l])
+            var genCol = 0;
+            var first = true;
+            foreach (var s in Lines[l])
             {
                 if (!first)
                 {
@@ -511,8 +511,8 @@ internal sealed class SourceMap
             return false;
         }
 
-        bool found = false;
-        foreach (Segment s in Lines[line])
+        var found = false;
+        foreach (var s in Lines[line])
         {
             if (s.GenCol > column)
             {

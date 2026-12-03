@@ -5,9 +5,9 @@ namespace WebCondenser;
 
 public sealed class BundleResult
 {
-    private readonly List<Diagnostic> _diagnostics = new List<Diagnostic>();
-    private readonly List<string> _written = new List<string>();
-    private readonly List<string> _unchanged = new List<string>();
+    private readonly List<Diagnostic> _diagnostics = [];
+    private readonly List<string> _written = [];
+    private readonly List<string> _unchanged = [];
 
     internal BundleResult(Bundle bundle)
     {

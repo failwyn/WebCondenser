@@ -24,19 +24,19 @@ internal sealed class BuildPackage
     // A package folder is named after its version, or after the id and version.
     public static BuildPackage At(string directory)
     {
-        string full = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string name = Path.GetFileName(full);
-        string prefix = NuGetPackageProbe.PackageId + ".";
+        var full = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var name = Path.GetFileName(full);
+        var prefix = NuGetPackageProbe.PackageId + ".";
         return new BuildPackage(full, name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? name.Substring(prefix.Length) : name);
     }
 
     public static void WriteEngineVersion(string toolsDirectory, EngineKind kind, string version)
     {
-        string file = Path.Combine(toolsDirectory, "engines.json");
+        var file = Path.Combine(toolsDirectory, "engines.json");
         var versions = new SortedDictionary<string, string>(StringComparer.Ordinal);
         if (File.Exists(file))
         {
-            foreach (KeyValuePair<string, object?> pair in Json.Parse(File.ReadAllText(file)).AsObject() ?? new Dictionary<string, object?>())
+            foreach (var pair in Json.Parse(File.ReadAllText(file)).AsObject() ?? [])
             {
                 if (pair.Value is string value)
                 {
@@ -46,14 +46,14 @@ internal sealed class BuildPackage
         }
 
         versions[EngineInfo.Of(kind).Name] = version;
-        string body = string.Join(", ", versions.Select(v => Json.Quote(v.Key) + ": " + Json.Quote(v.Value)));
+        var body = string.Join(", ", versions.Select(v => Json.Quote(v.Key) + ": " + Json.Quote(v.Value)));
         File.WriteAllText(file, "{ " + body + " }" + Environment.NewLine);
     }
 
     // The package records its engine versions in tools\engines.json: { "esbuild": "0.28.2" }.
     public string? GetEngineVersion(EngineKind kind)
     {
-        string file = Path.Combine(ToolsDirectory, "engines.json");
+        var file = Path.Combine(ToolsDirectory, "engines.json");
         if (!File.Exists(file))
         {
             return null;
@@ -90,38 +90,38 @@ internal static class NuGetPackageProbe
     // SDK-style projects: read obj\project.assets.json.
     private static BuildPackage? FromAssetsFile(string projectDirectory)
     {
-        string assets = Path.Combine(projectDirectory, "obj", "project.assets.json");
+        var assets = Path.Combine(projectDirectory, "obj", "project.assets.json");
         if (!File.Exists(assets))
         {
             return null;
         }
 
-        Dictionary<string, object?>? root = Json.Parse(File.ReadAllText(assets)).AsObject();
-        Dictionary<string, object?>? libraries = root?.Get("libraries").AsObject();
-        Dictionary<string, object?>? folders = root?.Get("packageFolders").AsObject();
+        var root = Json.Parse(File.ReadAllText(assets)).AsObject();
+        var libraries = root?.Get("libraries").AsObject();
+        var folders = root?.Get("packageFolders").AsObject();
         if (libraries == null || folders == null)
         {
             return null;
         }
 
-        foreach (KeyValuePair<string, object?> library in libraries)
+        foreach (var library in libraries)
         {
-            int slash = library.Key.IndexOf('/');
+            var slash = library.Key.IndexOf('/');
             if (slash < 0 || !string.Equals(library.Key.Substring(0, slash), PackageId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            string version = library.Key.Substring(slash + 1);
-            string? relative = library.Value.AsObject()?.GetString("path");
+            var version = library.Key.Substring(slash + 1);
+            var relative = library.Value.AsObject()?.GetString("path");
             if (relative == null)
             {
                 continue;
             }
 
-            foreach (string folder in folders.Keys)
+            foreach (var folder in folders.Keys)
             {
-                string directory = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+                var directory = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
                 if (Directory.Exists(directory))
                 {
                     return new BuildPackage(directory, version);
@@ -135,13 +135,13 @@ internal static class NuGetPackageProbe
     // Classic projects: packages.config plus a "packages" folder at or above the project.
     private static BuildPackage? FromPackagesConfig(string projectDirectory)
     {
-        string config = Path.Combine(projectDirectory, "packages.config");
+        var config = Path.Combine(projectDirectory, "packages.config");
         if (!File.Exists(config))
         {
             return null;
         }
 
-        string? version = XDocument.Load(config).Root?
+        var version = XDocument.Load(config).Root?
             .Elements("package")
             .Where(e => string.Equals((string?)e.Attribute("id"), PackageId, StringComparison.OrdinalIgnoreCase))
             .Select(e => (string?)e.Attribute("version"))
@@ -151,19 +151,19 @@ internal static class NuGetPackageProbe
             return null;
         }
 
-        string folderName = PackageId + "." + version;
-        DirectoryInfo? current = new DirectoryInfo(projectDirectory);
-        for (int depth = 0; current != null && depth < 8; depth++, current = current.Parent)
+        var folderName = PackageId + "." + version;
+        var current = new DirectoryInfo(projectDirectory);
+        for (var depth = 0; current != null && depth < 8; depth++, current = current.Parent)
         {
-            string? repositoryPath = ReadRepositoryPath(current.FullName);
-            foreach (string? packages in new string?[] { repositoryPath, Path.Combine(current.FullName, "packages") })
+            var repositoryPath = ReadRepositoryPath(current.FullName);
+            foreach (var packages in new string?[] { repositoryPath, Path.Combine(current.FullName, "packages") })
             {
                 if (packages == null)
                 {
                     continue;
                 }
 
-                string directory = Path.Combine(packages, folderName);
+                var directory = Path.Combine(packages, folderName);
                 if (Directory.Exists(directory))
                 {
                     return new BuildPackage(directory, version!);
@@ -176,13 +176,13 @@ internal static class NuGetPackageProbe
 
     private static string? ReadRepositoryPath(string directory)
     {
-        string file = Path.Combine(directory, "nuget.config");
+        var file = Path.Combine(directory, "nuget.config");
         if (!File.Exists(file))
         {
             return null;
         }
 
-        string? value = XDocument.Load(file).Root?
+        var value = XDocument.Load(file).Root?
             .Elements("config")
             .Elements("add")
             .Where(e => string.Equals((string?)e.Attribute("key"), "repositoryPath", StringComparison.OrdinalIgnoreCase))

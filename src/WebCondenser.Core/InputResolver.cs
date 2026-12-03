@@ -24,8 +24,8 @@ public sealed class ResolvedInputs
 // Expands a bundle's inputFiles (files, folders, globs and "!" exclusions) to absolute paths.
 public static class InputResolver
 {
-    private static readonly char[] PatternCharacters = { '*', '?', '[', '{' };
-    private static readonly char[] Wildcards = { '*', '?' };
+    private static readonly char[] PatternCharacters = ['*', '?', '[', '{'];
+    private static readonly char[] Wildcards = ['*', '?'];
 
     public static ResolvedInputs Resolve(Bundle bundle, ICollection<Diagnostic>? diagnostics = null)
     {
@@ -35,30 +35,30 @@ public static class InputResolver
             return new ResolvedInputs(files, files);
         }
 
-        string folder = bundle.BaseDirectory;
-        string firstExtension = Path.GetExtension(bundle.InputFiles[0]);
-        string outputFile = bundle.OutputFile;
-        string minFile = bundle.MinFile;
+        var folder = bundle.BaseDirectory;
+        var firstExtension = Path.GetExtension(bundle.InputFiles[0]);
+        var outputFile = bundle.OutputFile;
+        var minFile = bundle.MinFile;
 
-        foreach (string input in bundle.InputFiles.Where(f => !f.StartsWith("!", StringComparison.Ordinal)))
+        foreach (var input in bundle.InputFiles.Where(f => !f.StartsWith("!", StringComparison.Ordinal)))
         {
-            string pattern = input.Replace('\\', '/');
-            int first = pattern.IndexOfAny(PatternCharacters);
+            var pattern = input.Replace('\\', '/');
+            var first = pattern.IndexOfAny(PatternCharacters);
             if (first >= 0 && !IsOnDisk(folder, pattern))
             {
-                Glob? glob = Glob.TryCreate(pattern);
+                var glob = Glob.TryCreate(pattern);
                 if (glob == null)
                 {
                     diagnostics?.Add(NotAPattern(bundle, input));
                     continue;
                 }
 
-                int lastSlash = pattern.LastIndexOf('/', first);
-                string searchDirectory = PathUtil.Resolve(folder, lastSlash < 0 ? string.Empty : pattern.Substring(0, lastSlash + 1));
+                var lastSlash = pattern.LastIndexOf('/', first);
+                var searchDirectory = PathUtil.Resolve(folder, lastSlash < 0 ? string.Empty : pattern.Substring(0, lastSlash + 1));
                 var matches = new List<string>();
                 if (Directory.Exists(searchDirectory))
                 {
-                    foreach (string file in Directory.EnumerateFiles(searchDirectory, "*", SearchOption.AllDirectories))
+                    foreach (var file in Directory.EnumerateFiles(searchDirectory, "*", SearchOption.AllDirectories))
                     {
                         if (firstExtension.Length > 0 &&
                             !string.Equals(Path.GetExtension(file), firstExtension, StringComparison.OrdinalIgnoreCase))
@@ -66,7 +66,7 @@ public static class InputResolver
                             continue;
                         }
 
-                        string? relative = PathUtil.GetRelativePath(folder, file);
+                        var relative = PathUtil.GetRelativePath(folder, file);
                         if (relative != null && glob.IsMatch(relative) && !Same(file, outputFile) && !Same(file, minFile))
                         {
                             matches.Add(file);
@@ -89,11 +89,11 @@ public static class InputResolver
                 continue;
             }
 
-            string fullPath = PathUtil.Resolve(folder, pattern);
+            var fullPath = PathUtil.Resolve(folder, pattern);
             if (Directory.Exists(fullPath))
             {
-                string outputExtension = Path.GetExtension(bundle.OutputFileName);
-                List<string> found = Directory.EnumerateFiles(fullPath, "*", SearchOption.TopDirectoryOnly)
+                var outputExtension = Path.GetExtension(bundle.OutputFileName);
+                var found = Directory.EnumerateFiles(fullPath, "*", SearchOption.TopDirectoryOnly)
                     .Where(f => string.Equals(Path.GetExtension(f), outputExtension, StringComparison.OrdinalIgnoreCase))
                     .Where(f => !Contains(files, f) && !Same(f, outputFile) && !Same(f, minFile))
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
@@ -115,9 +115,9 @@ public static class InputResolver
             }
         }
 
-        foreach (string input in bundle.InputFiles.Where(f => f.StartsWith("!", StringComparison.Ordinal)))
+        foreach (var input in bundle.InputFiles.Where(f => f.StartsWith("!", StringComparison.Ordinal)))
         {
-            Glob? glob = Glob.TryCreate(input.Substring(1));
+            var glob = Glob.TryCreate(input.Substring(1));
             if (glob == null)
             {
                 diagnostics?.Add(NotAPattern(bundle, input));
@@ -126,7 +126,7 @@ public static class InputResolver
 
             files = files.Where(f =>
             {
-                string? relative = PathUtil.GetRelativePath(folder, f);
+                var relative = PathUtil.GetRelativePath(folder, f);
                 return relative == null || !glob.IsMatch(relative);
             }).ToList();
         }
@@ -134,7 +134,7 @@ public static class InputResolver
         var existing = new List<string>();
         var missing = new List<string>();
         var caseCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string file in files)
+        foreach (var file in files)
         {
             if (File.Exists(file))
             {
@@ -161,7 +161,7 @@ public static class InputResolver
             return false;
         }
 
-        string path = PathUtil.Resolve(folder, pattern);
+        var path = PathUtil.Resolve(folder, pattern);
         return File.Exists(path) || Directory.Exists(path);
     }
 

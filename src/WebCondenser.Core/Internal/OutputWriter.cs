@@ -7,11 +7,11 @@ namespace WebCondenser.Internal;
 internal static class OutputWriter
 {
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
-    private static readonly byte[] ByteOrderMark = { 0xEF, 0xBB, 0xBF };
+    private static readonly byte[] ByteOrderMark = [0xEF, 0xBB, 0xBF];
 
     public static byte[] Encode(string text, bool byteOrderMark)
     {
-        byte[] body = Utf8.GetBytes(text);
+        var body = Utf8.GetBytes(text);
         if (!byteOrderMark)
         {
             return body;
@@ -33,7 +33,7 @@ internal static class OutputWriter
     // Writes only when the content differs. Returns true when the file changed.
     public static bool Write(string file, byte[] content, bool touchWhenUnchanged)
     {
-        bool changed = true;
+        var changed = true;
         if (File.Exists(file) && new FileInfo(file).Length == content.Length)
         {
             changed = !Same(File.ReadAllBytes(file), content);
@@ -60,7 +60,7 @@ internal static class OutputWriter
             return false;
         }
 
-        for (int i = 0; i < a.Length; i++)
+        for (var i = 0; i < a.Length; i++)
         {
             if (a[i] != b[i])
             {

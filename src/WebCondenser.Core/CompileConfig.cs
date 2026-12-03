@@ -41,9 +41,9 @@ public static class CompileConfig
     // Entries from webcondenser.json when it lists them, otherwise from compilerconfig.json.
     public static CompileConfigResult LoadProject(string projectDirectory)
     {
-        string directory = Path.GetFullPath(projectDirectory);
-        ProjectSettings settings = ProjectSettings.Load(directory);
-        string legacy = Path.Combine(directory, DefaultFileName);
+        var directory = Path.GetFullPath(projectDirectory);
+        var settings = ProjectSettings.Load(directory);
+        var legacy = Path.Combine(directory, DefaultFileName);
         var diagnostics = new List<Diagnostic>();
 
         if (settings.File != null && settings.CompileEntries != null)
@@ -57,13 +57,13 @@ public static class CompileConfig
                     legacy));
             }
 
-            Dictionary<string, object?>? defaults = ReadDefaults(directory, settings, diagnostics);
+            var defaults = ReadDefaults(directory, settings, diagnostics);
             return new CompileConfigResult(ReadEntries(settings.CompileEntries, settings.File, defaults, diagnostics), diagnostics, settings.File, settings);
         }
 
         return File.Exists(legacy)
             ? Load(legacy, settings)
-            : new CompileConfigResult(Array.Empty<CompileEntry>(), diagnostics, null, settings);
+            : new CompileConfigResult([], diagnostics, null, settings);
     }
 
     // Reads one compilerconfig.json.
@@ -84,22 +84,22 @@ public static class CompileConfig
         catch (JsonParseException ex)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile, ex.Line, ex.Column));
-            return new CompileConfigResult(Array.Empty<CompileEntry>(), diagnostics, configFile, settings);
+            return new CompileConfigResult([], diagnostics, configFile, settings);
         }
         catch (Exception ex) when (FileProblem.Is(ex))
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile));
-            return new CompileConfigResult(Array.Empty<CompileEntry>(), diagnostics, configFile, settings);
+            return new CompileConfigResult([], diagnostics, configFile, settings);
         }
 
-        List<object?>? entries = root.AsArray();
+        var entries = root.AsArray();
         if (entries == null)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, "The file must contain an array of compile entries.", configFile));
-            return new CompileConfigResult(Array.Empty<CompileEntry>(), diagnostics, configFile, settings);
+            return new CompileConfigResult([], diagnostics, configFile, settings);
         }
 
-        Dictionary<string, object?>? defaults = ReadDefaults(Path.GetDirectoryName(configFile)!, settings, diagnostics);
+        var defaults = ReadDefaults(Path.GetDirectoryName(configFile)!, settings, diagnostics);
         return new CompileConfigResult(ReadEntries(entries, configFile, defaults, diagnostics), diagnostics, configFile, settings);
     }
 
@@ -111,7 +111,7 @@ public static class CompileConfig
             return settings.CompileDefaults;
         }
 
-        string file = Path.Combine(directory, DefaultsFileName);
+        var file = Path.Combine(directory, DefaultsFileName);
         if (!File.Exists(file))
         {
             return null;
@@ -135,15 +135,15 @@ public static class CompileConfig
 
     private static List<CompileEntry> ReadEntries(List<object?> entries, string configFile, Dictionary<string, object?>? defaults, List<Diagnostic> diagnostics)
     {
-        Dictionary<string, object?>? sassDefaults = defaults?.Get("compilers").AsObject()?.Get("sass").AsObject();
-        Dictionary<string, object?>? cssMinifier = defaults?.Get("minifiers").AsObject()?.Get("css").AsObject();
+        var sassDefaults = defaults?.Get("compilers").AsObject()?.Get("sass").AsObject();
+        var cssMinifier = defaults?.Get("minifiers").AsObject()?.Get("css").AsObject();
 
         var result = new List<CompileEntry>();
-        for (int i = 0; i < entries.Count; i++)
+        for (var i = 0; i < entries.Count; i++)
         {
-            Dictionary<string, object?>? entry = entries[i].AsObject();
-            string? input = entry?.GetString("inputFile");
-            string? output = entry?.GetString("outputFile");
+            var entry = entries[i].AsObject();
+            var input = entry?.GetString("inputFile");
+            var output = entry?.GetString("outputFile");
             if (entry == null || string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(output))
             {
                 diagnostics.Add(new Diagnostic(
@@ -154,7 +154,7 @@ public static class CompileConfig
                 continue;
             }
 
-            string? unusable = new[] { input!, output! }.FirstOrDefault(n => !PathUtil.IsUsableName(n));
+            var unusable = new[] { input!, output! }.FirstOrDefault(n => !PathUtil.IsUsableName(n));
             if (unusable != null)
             {
                 diagnostics.Add(new Diagnostic(
@@ -169,13 +169,13 @@ public static class CompileConfig
             var minify = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             if (cssMinifier != null && output!.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (KeyValuePair<string, object?> pair in cssMinifier)
+                foreach (var pair in cssMinifier)
                 {
                     minify[pair.Key] = pair.Value;
                 }
             }
 
-            foreach (KeyValuePair<string, object?> pair in entry.Get("minify").AsObject() ?? new Dictionary<string, object?>())
+            foreach (var pair in entry.Get("minify").AsObject() ?? [])
             {
                 minify[pair.Key] = pair.Value;
             }
@@ -202,6 +202,6 @@ public static class CompileConfig
             return b;
         }
 
-        return value is string s && bool.TryParse(s, out bool parsed) ? parsed : defaultValue;
+        return value is string s && bool.TryParse(s, out var parsed) ? parsed : defaultValue;
     }
 }

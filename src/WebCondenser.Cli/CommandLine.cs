@@ -24,19 +24,19 @@ internal sealed class CommandLine
     public const string SeedEngines = "seed-engines";
     public const string Help = "help";
 
-    private static readonly string[] Verbs = { Build, Clean, Import, Init, Engines, SeedEngines, Help };
+    private static readonly string[] Verbs = [Build, Clean, Import, Init, Engines, SeedEngines, Help];
 
     private static readonly string[] Flags =
-    {
+    [
         "force", "quiet", "verbose", "engine-warnings", "offline", "allow-unlisted-engines",
         "keep", "delete", "no-bundles", "no-compile", "help", "version",
-    };
+    ];
 
     private static readonly string[] Values =
-    {
+    [
         "target", "esbuild-version", "sass-version", "lightningcss-version", "esbuild-path", "sass-path", "lightningcss-path",
         "engine-cache", "mirror", "arch", "tools",
-    };
+    ];
 
     private static readonly Dictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -48,7 +48,7 @@ internal sealed class CommandLine
     };
 
     private readonly Dictionary<string, string?> _options = new Dictionary<string, string?>(StringComparer.Ordinal);
-    private readonly List<string> _paths = new List<string>();
+    private readonly List<string> _paths = [];
 
     private CommandLine(string verb)
     {
@@ -61,17 +61,17 @@ internal sealed class CommandLine
 
     public bool Has(string option) => _options.ContainsKey(option);
 
-    public string? Get(string option) => _options.TryGetValue(option, out string? value) ? value : null;
+    public string? Get(string option) => _options.TryGetValue(option, out var value) ? value : null;
 
     public static CommandLine Parse(string[] args)
     {
         var result = new CommandLine(Build);
-        bool verbSeen = false;
-        bool optionsEnded = false;
+        var verbSeen = false;
+        var optionsEnded = false;
 
-        for (int i = 0; i < args.Length; i++)
+        for (var i = 0; i < args.Length; i++)
         {
-            string arg = args[i];
+            var arg = args[i];
             if (!optionsEnded && arg == "--")
             {
                 optionsEnded = true;
@@ -97,7 +97,7 @@ internal sealed class CommandLine
     // Rejects options that mean nothing for the verb.
     public void Allow(params string[] options)
     {
-        foreach (string name in _options.Keys)
+        foreach (var name in _options.Keys)
         {
             if (name != "help" && name != "version" && !options.Contains(name))
             {
@@ -108,16 +108,16 @@ internal sealed class CommandLine
 
     private int ReadOption(string[] args, int index)
     {
-        string arg = args[index];
+        var arg = args[index];
         string? value = null;
-        int equals = arg.IndexOf('=');
+        var equals = arg.IndexOf('=');
         if (equals > 0)
         {
             value = arg.Substring(equals + 1);
             arg = arg.Substring(0, equals);
         }
 
-        string? name = Aliases.TryGetValue(arg, out string? alias) ? alias
+        var name = Aliases.TryGetValue(arg, out var alias) ? alias
             : arg.StartsWith("--", StringComparison.Ordinal) ? arg.Substring(2)
             : null;
 

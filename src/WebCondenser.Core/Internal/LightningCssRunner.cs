@@ -33,7 +33,7 @@ internal sealed class LightningCssRunner : IMinifier
         CancellationToken cancellationToken)
     {
         // Without recovery the program stops at the first rule it does not know.
-        string arguments = "--targets " + ProcessRunner.Quote(browsers) + " --error-recovery --sourcemap "
+        var arguments = "--targets " + ProcessRunner.Quote(browsers) + " --error-recovery --sourcemap "
             + ProcessRunner.Quote(input) + " -o " + ProcessRunner.Quote(output);
 
         ProcessResult process;
@@ -47,15 +47,15 @@ internal sealed class LightningCssRunner : IMinifier
             return false;
         }
 
-        string[] lines = process.Error.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        var lines = process.Error.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
         if (process.ExitCode != 0 || !File.Exists(Path.Combine(workingDirectory, output)))
         {
-            string detail = lines.Length > 0 ? string.Join(" ", lines.Take(2)) : $"Lightning CSS exited with code {process.ExitCode}.";
+            var detail = lines.Length > 0 ? string.Join(" ", lines.Take(2)) : $"Lightning CSS exited with code {process.ExitCode}.";
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineError, $"Vendor prefixes could not be added for '{browsers}': {detail}", reportedFile));
             return false;
         }
 
-        foreach (string line in lines)
+        foreach (var line in lines)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Warning, DiagnosticCodes.EngineWarning, Describe(line), reportedFile));
         }
@@ -66,26 +66,26 @@ internal sealed class LightningCssRunner : IMinifier
     // Minifies each stylesheet on its own into <directory>\p<index>.css, with its map beside it when asked, as the esbuild runner does.
     public EngineRunResult Minify(MinifyRequest request, CancellationToken cancellationToken)
     {
-        IReadOnlyList<string> inputs = request.Inputs;
-        string directory = request.OutputDirectory;
-        string? browsers = CssMinifier.ToBrowsers(request.Settings.Target);
-        bool minifyWhitespace = request.Settings.MinifyWhitespace;
-        bool keepBanners = request.Settings.KeepLegalComments;
-        bool sourceMap = request.SourceMap;
+        var inputs = request.Inputs;
+        var directory = request.OutputDirectory;
+        var browsers = CssMinifier.ToBrowsers(request.Settings.Target);
+        var minifyWhitespace = request.Settings.MinifyWhitespace;
+        var keepBanners = request.Settings.KeepLegalComments;
+        var sourceMap = request.SourceMap;
         var result = new EngineRunResult { Success = true };
         var utf8 = new UTF8Encoding(false);
-        for (int i = 0; i < inputs.Count; i++)
+        for (var i = 0; i < inputs.Count; i++)
         {
-            string input = inputs[i];
-            string source = "in" + i.ToString(CultureInfo.InvariantCulture) + ".css";
-            string part = "p" + i.ToString(CultureInfo.InvariantCulture) + ".css";
+            var input = inputs[i];
+            var source = "in" + i.ToString(CultureInfo.InvariantCulture) + ".css";
+            var part = "p" + i.ToString(CultureInfo.InvariantCulture) + ".css";
             result.Parts.Add(Path.Combine(directory, part));
 
             // The map the stylesheet came with is joined on below; Lightning CSS only sees the styles.
-            string original = SourceMapLink.Strip(TextFile.Read(input), Path.GetDirectoryName(input)!, sourceMap, out SourceMap? origin);
+            var original = SourceMapLink.Strip(TextFile.Read(input), Path.GetDirectoryName(input)!, sourceMap, out var origin);
             File.WriteAllText(Path.Combine(directory, source), original, utf8);
 
-            string arguments = (minifyWhitespace ? "--minify " : string.Empty) + "--error-recovery --sourcemap "
+            var arguments = (minifyWhitespace ? "--minify " : string.Empty) + "--error-recovery --sourcemap "
                 + (browsers == null ? string.Empty : "--targets " + ProcessRunner.Quote(browsers) + " ")
                 + source + " -o " + part;
             ProcessResult process;
@@ -100,20 +100,20 @@ internal sealed class LightningCssRunner : IMinifier
                 return result;
             }
 
-            string[] lines = process.Error.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+            var lines = process.Error.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
             if (process.ExitCode != 0 || !File.Exists(result.Parts[i]))
             {
-                string detail = lines.Length > 0 ? string.Join(" ", lines.Take(2)) : $"Lightning CSS exited with code {process.ExitCode}.";
+                var detail = lines.Length > 0 ? string.Join(" ", lines.Take(2)) : $"Lightning CSS exited with code {process.ExitCode}.";
                 result.Success = false;
                 result.Diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineError, "Lightning CSS could not minify this file: " + detail, input));
                 continue;
             }
 
-            foreach (string line in lines)
+            foreach (var line in lines)
             {
-                Match match = Problem.Match(line);
-                bool placed = int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int zeroBased);
-                int.TryParse(match.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int column);
+                var match = Problem.Match(line);
+                var placed = int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var zeroBased);
+                int.TryParse(match.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var column);
                 result.Diagnostics.Add(new Diagnostic(
                     DiagnosticSeverity.Warning,
                     DiagnosticCodes.EngineWarning,
@@ -123,22 +123,22 @@ internal sealed class LightningCssRunner : IMinifier
                     placed ? column : 0));
             }
 
-            string css = SourceMapLink.Strip(TextFile.Read(result.Parts[i]), directory, read: false, out _).TrimEnd('\r', '\n');
-            SourceMap step = SourceMap.Parse(TextFile.Read(result.Parts[i] + ".map"), directory);
+            var css = SourceMapLink.Strip(TextFile.Read(result.Parts[i]), directory, read: false, out _).TrimEnd('\r', '\n');
+            var step = SourceMap.Parse(TextFile.Read(result.Parts[i] + ".map"), directory);
 
             // Lightning CSS keeps only a banner that opens the file; all of them are put at the top instead.
             if (css.StartsWith("/*!", StringComparison.Ordinal) && css.IndexOf("*/", StringComparison.Ordinal) is int close && close > 0)
             {
-                int end = close + 2;
-                bool ownLine = end < css.Length && css[end] == '\n';
-                int removed = css.Substring(0, end).Count(c => c == '\n') + (ownLine ? 1 : 0);
+                var end = close + 2;
+                var ownLine = end < css.Length && css[end] == '\n';
+                var removed = css.Substring(0, end).Count(c => c == '\n') + (ownLine ? 1 : 0);
                 if (!ownLine)
                 {
                     step.ApplyEdit(removed, 0, end - (css.LastIndexOf('\n', end - 1) + 1), 0);
                 }
 
                 css = css.Substring(ownLine ? end + 1 : end);
-                for (int n = 0; n < removed; n++)
+                for (var n = 0; n < removed; n++)
                 {
                     step.RemoveFirstLine();
                 }
@@ -146,7 +146,7 @@ internal sealed class LightningCssRunner : IMinifier
 
             if (keepBanners)
             {
-                string banners = string.Concat(CssComments.Find(original)
+                var banners = string.Concat(CssComments.Find(original)
                     .Select(c => c.Text.Replace("\r\n", "\n"))
                     .Where(t => t.StartsWith("/*!", StringComparison.Ordinal))
                     .Distinct()
@@ -158,7 +158,7 @@ internal sealed class LightningCssRunner : IMinifier
             File.WriteAllText(result.Parts[i], css, utf8);
             if (sourceMap)
             {
-                SourceMap map = origin == null ? step : step.Through(origin);
+                var map = origin == null ? step : step.Through(origin);
                 if (origin == null)
                 {
                     map.PointAt(input);
@@ -175,8 +175,8 @@ internal sealed class LightningCssRunner : IMinifier
     // The message with its place in the compiled stylesheet, in ordinary line numbers.
     internal static string Describe(string line)
     {
-        Match match = Problem.Match(line);
-        return match.Success && int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int zeroBased)
+        var match = Problem.Match(line);
+        return match.Success && int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var zeroBased)
             ? $"Lightning CSS: {match.Groups[1].Value} (line {(zeroBased + 1).ToString(CultureInfo.InvariantCulture)}, column {match.Groups[3].Value} of the compiled stylesheet). What it cannot read may be left out."
             : "Lightning CSS: " + line;
     }

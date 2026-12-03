@@ -12,7 +12,7 @@ public sealed class UserSettings
 {
     public const string FileName = "settings.json";
 
-    private readonly List<Diagnostic> _diagnostics = new List<Diagnostic>();
+    private readonly List<Diagnostic> _diagnostics = [];
 
     public static string DefaultFile =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WebCondenser", FileName);
@@ -27,14 +27,14 @@ public sealed class UserSettings
     public bool Offline { get; set; }
 
     // Folders outside a solution that the extension may write a project's outputs to.
-    public List<string> OutputFolders { get; } = new List<string>();
+    public List<string> OutputFolders { get; } = [];
 
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
     public bool HasErrors => _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 
     public static bool IsValidMirrorUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
 
     // A missing file gives the defaults.
     public static UserSettings Load(string? file = null)
@@ -48,7 +48,7 @@ public sealed class UserSettings
 
         try
         {
-            Dictionary<string, object?>? root = Json.Parse(TextFile.Read(file)).AsObject();
+            var root = Json.Parse(TextFile.Read(file)).AsObject();
             if (root == null)
             {
                 settings.Error(file, "The file must contain an object.");
@@ -63,7 +63,7 @@ public sealed class UserSettings
                 settings.MirrorUrl = null;
             }
 
-            object? offline = root.Get("offline");
+            var offline = root.Get("offline");
             if (offline is bool value)
             {
                 settings.Offline = value;
@@ -73,7 +73,7 @@ public sealed class UserSettings
                 settings.Error(file, "'offline' must be true or false.");
             }
 
-            object? folders = root.Get("outputFolders");
+            var folders = root.Get("outputFolders");
             if (folders is List<object?> list && list.All(f => f is string))
             {
                 settings.OutputFolders.AddRange(list.Cast<string>().Select(f => f.Trim()).Where(f => f.Length > 0));
@@ -115,20 +115,20 @@ public sealed class UserSettings
             members.Add("  \"offline\": true");
         }
 
-        string newline = Environment.NewLine;
+        var newline = Environment.NewLine;
         if (OutputFolders.Count > 0)
         {
             members.Add("  \"outputFolders\": [" + newline + string.Join("," + newline, OutputFolders.Select(f => "    " + Json.Quote(f))) + newline + "  ]");
         }
 
-        string body = members.Count == 0 ? string.Empty : string.Join("," + newline, members) + newline;
+        var body = members.Count == 0 ? string.Empty : string.Join("," + newline, members) + newline;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         File.WriteAllText(file, "{" + newline + body + "}" + newline, new UTF8Encoding(false));
     }
 
     private string? ReadText(Dictionary<string, object?> root, string key, string file)
     {
-        object? value = root.Get(key);
+        var value = root.Get(key);
         if (value is string text)
         {
             return string.IsNullOrWhiteSpace(text) ? null : text.Trim();

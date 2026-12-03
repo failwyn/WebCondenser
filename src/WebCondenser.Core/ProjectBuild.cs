@@ -63,16 +63,16 @@ public static class ProjectBuild
         CancellationToken cancellationToken = default)
     {
         options ??= new ProjectBuildOptions();
-        string directory = Directory.Exists(path) ? path : Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var directory = Directory.Exists(path) ? path : Path.GetDirectoryName(Path.GetFullPath(path))!;
 
-        ProjectSettings settings = ProjectSettings.Load(directory);
+        var settings = ProjectSettings.Load(directory);
         if (settings.HasErrors)
         {
             Report(host, settings.Diagnostics);
             return null;
         }
 
-        EngineResolverOptions engines = options.Engines;
+        var engines = options.Engines;
         engines.Log ??= host.Log;
         engines.ConfirmDownload ??= host.ConfirmDownloadAsync;
         var resolver = new EngineResolver(engines);
@@ -88,12 +88,12 @@ public static class ProjectBuild
             Bundled = host.Bundled,
         };
 
-        foreach (EngineKind kind in ProjectProcessor.RequiredEngines(path))
+        foreach (var kind in ProjectProcessor.RequiredEngines(path))
         {
             EngineLocation engine;
             try
             {
-                options.EngineVersions.TryGetValue(kind, out string? version);
+                options.EngineVersions.TryGetValue(kind, out var version);
                 engine = await resolver.ResolveAsync(kind, directory, version, cancellationToken).ConfigureAwait(false);
             }
             catch (EngineResolutionException ex)
@@ -106,14 +106,14 @@ public static class ProjectBuild
             processing.SetEnginePath(kind, engine.Path);
         }
 
-        ProjectResult result = new ProjectProcessor(processing).Process(path, cancellationToken);
+        var result = new ProjectProcessor(processing).Process(path, cancellationToken);
         Report(host, result.ConfigDiagnostics);
         return result;
     }
 
     private static void Report(IBuildHost host, IEnumerable<Diagnostic> diagnostics)
     {
-        foreach (Diagnostic diagnostic in diagnostics)
+        foreach (var diagnostic in diagnostics)
         {
             host.Report(diagnostic);
         }

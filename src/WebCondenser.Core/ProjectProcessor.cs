@@ -123,7 +123,7 @@ public sealed class ProjectProcessor
 
     // The files that say what a project builds.
     public static IReadOnlyList<string> ConfigFileNames { get; } =
-        new[] { BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, ProjectSettings.FileName };
+        [BundleConfig.DefaultFileName, CompileConfig.DefaultFileName, ProjectSettings.FileName];
 
     // True for a folder that holds one of the config files.
     public static bool HasConfig(string directory) => ConfigFileNames.Any(f => File.Exists(Path.Combine(directory, f)));
@@ -136,7 +136,7 @@ public sealed class ProjectProcessor
     // The engines a build of this path will run.
     public static IReadOnlyCollection<EngineKind> RequiredEngines(string path)
     {
-        Work work = Work.Load(path);
+        var work = Work.Load(path);
         var engines = new List<EngineKind>();
         if (work.Entries.Any(e => e.IsSass))
         {
@@ -144,10 +144,10 @@ public sealed class ProjectProcessor
         }
 
         // Everything that is minified: the bundles, and the minified copy of each compiled stylesheet.
-        List<Bundle> minified = work.Bundles.Where(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown)
-            .Concat(work.Entries.Where(e => e.IsSass && e.MinifiesOutput).Select(e => new Bundle(e.ConfigFile, e.OutputFile, new[] { e.OutputFile }, e.Minify)))
+        var minified = work.Bundles.Where(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown)
+            .Concat(work.Entries.Where(e => e.IsSass && e.MinifiesOutput).Select(e => new Bundle(e.ConfigFile, e.OutputFile, [e.OutputFile], e.Minify)))
             .ToList();
-        List<Bundle> byLightning = minified.Where(b => CssMinifier.UsesLightningCss(b, work.Settings, null)).ToList();
+        var byLightning = minified.Where(b => CssMinifier.UsesLightningCss(b, work.Settings, null)).ToList();
         if (minified.Count > byLightning.Count)
         {
             engines.Add(EngineKind.Esbuild);
@@ -164,10 +164,10 @@ public sealed class ProjectProcessor
     // Every file a build of this path may write.
     public static IReadOnlyCollection<string> Outputs(string path)
     {
-        Work work = Work.Load(path);
+        var work = Work.Load(path);
         var files = new HashSet<string>(PathUtil.PathComparer);
         // An entry whose paths cannot be formed writes nothing.
-        foreach (CompileEntry entry in work.Entries)
+        foreach (var entry in work.Entries)
         {
             try
             {
@@ -178,7 +178,7 @@ public sealed class ProjectProcessor
             }
         }
 
-        foreach (Bundle bundle in work.Bundles)
+        foreach (var bundle in work.Bundles)
         {
             try
             {
@@ -194,25 +194,25 @@ public sealed class ProjectProcessor
 
     public ProjectResult Process(string path, CancellationToken cancellationToken = default)
     {
-        Work work = Work.Load(path);
+        var work = Work.Load(path);
         var compiled = new List<CompileResult>();
         var bundled = new List<BundleResult>();
 
         // A broken settings file stops the run.
         if (!work.Settings.HasErrors)
         {
-            foreach (CompileEntry entry in work.Entries)
+            foreach (var entry in work.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                CompileResult result = _compiler.Process(entry, cancellationToken);
+                var result = _compiler.Process(entry, cancellationToken);
                 compiled.Add(result);
                 _options.Compiled?.Invoke(result);
             }
 
-            foreach (Bundle bundle in work.Bundles)
+            foreach (var bundle in work.Bundles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                BundleResult result = _bundler.Process(bundle, work.Settings, cancellationToken);
+                var result = _bundler.Process(bundle, work.Settings, cancellationToken);
                 bundled.Add(result);
                 _options.Bundled?.Invoke(result);
             }
@@ -224,11 +224,11 @@ public sealed class ProjectProcessor
     // Deletes the generated files, never a source file. allowOutput is asked as in a build.
     public static CleanResult Clean(string path, Func<string, bool>? allowOutput = null)
     {
-        Work work = Work.Load(path);
+        var work = Work.Load(path);
         var deleted = new List<string>();
         var diagnostics = new List<Diagnostic>(work.Diagnostics);
 
-        foreach (Bundle bundle in work.Bundles)
+        foreach (var bundle in work.Bundles)
         {
             if (allowOutput != null && bundle.Kind != AssetKind.Html && !allowOutput(bundle.OutputFile))
             {
@@ -239,7 +239,7 @@ public sealed class ProjectProcessor
             Delete(() => BundleProcessor.Clean(bundle, diagnostics), bundle.OutputFileName, bundle.ConfigFile, deleted, diagnostics);
         }
 
-        foreach (CompileEntry entry in work.Entries)
+        foreach (var entry in work.Entries)
         {
             if (allowOutput != null && entry.IsSass && !allowOutput(entry.OutputPath))
             {
@@ -286,26 +286,26 @@ public sealed class ProjectProcessor
 
         public static Work Load(string path)
         {
-            string full = Path.GetFullPath(path);
-            string name = Path.GetFileName(full);
-            bool folder = Directory.Exists(full);
+            var full = Path.GetFullPath(path);
+            var name = Path.GetFileName(full);
+            var folder = Directory.Exists(full);
 
             if (folder || Is(name, ProjectSettings.FileName))
             {
-                string directory = folder ? full : Path.GetDirectoryName(full)!;
-                CompileConfigResult compile = CompileConfig.LoadProject(directory);
-                BundleConfigResult bundles = BundleConfig.LoadProject(directory);
+                var directory = folder ? full : Path.GetDirectoryName(full)!;
+                var compile = CompileConfig.LoadProject(directory);
+                var bundles = BundleConfig.LoadProject(directory);
                 return new Work(compile.Entries, bundles.Bundles, compile.Diagnostics.Concat(bundles.Diagnostics), compile.Settings);
             }
 
             if (Is(name, CompileConfig.DefaultFileName) || Is(name, CompileConfig.DefaultsFileName))
             {
-                CompileConfigResult compile = CompileConfig.Load(Path.Combine(Path.GetDirectoryName(full)!, CompileConfig.DefaultFileName));
-                return new Work(compile.Entries, Array.Empty<Bundle>(), compile.Diagnostics, compile.Settings);
+                var compile = CompileConfig.Load(Path.Combine(Path.GetDirectoryName(full)!, CompileConfig.DefaultFileName));
+                return new Work(compile.Entries, [], compile.Diagnostics, compile.Settings);
             }
 
-            BundleConfigResult config = BundleConfig.Load(full);
-            return new Work(Array.Empty<CompileEntry>(), config.Bundles, config.Diagnostics, config.Settings);
+            var config = BundleConfig.Load(full);
+            return new Work([], config.Bundles, config.Diagnostics, config.Settings);
         }
 
         private static bool Is(string name, string expected) => string.Equals(name, expected, StringComparison.OrdinalIgnoreCase);

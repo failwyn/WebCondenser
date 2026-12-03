@@ -11,10 +11,10 @@ namespace WebCondenser.Internal;
 
 internal sealed class EngineRunResult
 {
-    public List<Diagnostic> Diagnostics { get; } = new List<Diagnostic>();
+    public List<Diagnostic> Diagnostics { get; } = [];
 
     // One minified file per input, in input order.
-    public List<string> Parts { get; } = new List<string>();
+    public List<string> Parts { get; } = [];
 
     public bool Success { get; set; }
 }
@@ -40,7 +40,7 @@ internal sealed class EsbuildRunner : IMinifier
 
     public string GetVersion(CancellationToken cancellationToken)
     {
-        ProcessResult result = ProcessRunner.Run(_executable, "--version", null, cancellationToken);
+        var result = ProcessRunner.Run(_executable, "--version", null, cancellationToken);
         return result.Output.Trim();
     }
 
@@ -53,13 +53,13 @@ internal sealed class EsbuildRunner : IMinifier
             flags.Add("--sources-content=false");
         }
 
-        EngineRunResult result = Execute(request.Inputs, request.WorkingDirectory, request.OutputDirectory, flags, request.Css, request.ReportWarnings, cancellationToken);
+        var result = Execute(request.Inputs, request.WorkingDirectory, request.OutputDirectory, flags, request.Css, request.ReportWarnings, cancellationToken);
 
         // A target below the scripts' own syntax would put esbuild's helpers in the global scope.
-        string target = request.Settings.Target;
+        var target = request.Settings.Target;
         if (result.Success && !request.Css && target != EsbuildSettings.DefaultTarget)
         {
-            List<Diagnostic> lowered = FindInjectedHelpers(request.Inputs, request.WorkingDirectory, Path.Combine(request.OutputDirectory, "probe"), target, cancellationToken);
+            var lowered = FindInjectedHelpers(request.Inputs, request.WorkingDirectory, Path.Combine(request.OutputDirectory, "probe"), target, cancellationToken);
             result.Diagnostics.AddRange(lowered);
             result.Success = lowered.Count == 0;
         }
@@ -76,18 +76,18 @@ internal sealed class EsbuildRunner : IMinifier
         CancellationToken cancellationToken)
     {
         var found = new List<Diagnostic>();
-        string[] flags = { "--target=" + target, "--charset=utf8" };
-        EngineRunResult probe = Execute(inputs, workingDirectory, probeDirectory, flags, css: false, reportWarnings: false, cancellationToken);
+        string[] flags = ["--target=" + target, "--charset=utf8"];
+        var probe = Execute(inputs, workingDirectory, probeDirectory, flags, css: false, reportWarnings: false, cancellationToken);
         if (!probe.Success)
         {
             return found;
         }
 
-        for (int i = 0; i < inputs.Count; i++)
+        for (var i = 0; i < inputs.Count; i++)
         {
-            string output = File.ReadAllText(probe.Parts[i]);
-            string source = File.ReadAllText(inputs[i]);
-            List<string> helpers = HelperDeclaration.Matches(output)
+            var output = File.ReadAllText(probe.Parts[i]);
+            var source = File.ReadAllText(inputs[i]);
+            var helpers = HelperDeclaration.Matches(output)
                 .Cast<Match>()
                 .Select(m => m.Groups[1].Value)
                 .Where(name => source.IndexOf(name, StringComparison.Ordinal) < 0)
@@ -116,16 +116,16 @@ internal sealed class EsbuildRunner : IMinifier
         CancellationToken cancellationToken)
     {
         var result = new EngineRunResult { Success = true };
-        string partExtension = css ? ".css" : ".js";
+        var partExtension = css ? ".css" : ".js";
 
         var common = new StringBuilder();
-        foreach (string argument in flags)
+        foreach (var argument in flags)
         {
             common.Append(' ').Append(argument);
         }
 
         // Other extensions still load as script or style.
-        foreach (string extension in inputs
+        foreach (var extension in inputs
             .Select(Path.GetExtension)
             .Where(e => e.Length > 1 && !string.Equals(e, partExtension, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase))
@@ -139,12 +139,12 @@ internal sealed class EsbuildRunner : IMinifier
 
         // Each entry is named p<index>, which names its output file.
         var batch = new StringBuilder();
-        for (int i = 0; i < inputs.Count; i++)
+        for (var i = 0; i < inputs.Count; i++)
         {
-            string input = inputs[i];
-            string relative = PathUtil.GetRelativePath(workingDirectory, input) ?? input;
-            string path = relative.StartsWith("../", StringComparison.Ordinal) ? input : relative.Replace('/', Path.DirectorySeparatorChar);
-            string entry = ProcessRunner.Quote("p" + i.ToString(CultureInfo.InvariantCulture) + "=" + path);
+            var input = inputs[i];
+            var relative = PathUtil.GetRelativePath(workingDirectory, input) ?? input;
+            var path = relative.StartsWith("../", StringComparison.Ordinal) ? input : relative.Replace('/', Path.DirectorySeparatorChar);
+            var entry = ProcessRunner.Quote("p" + i.ToString(CultureInfo.InvariantCulture) + "=" + path);
 
             if (batch.Length > 0 && batch.Length + entry.Length + common.Length + _executable.Length > MaxCommandLine)
             {
@@ -184,7 +184,7 @@ internal sealed class EsbuildRunner : IMinifier
             return;
         }
 
-        int errorsBefore = result.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
+        var errorsBefore = result.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
         ParseLog(process.Error, workingDirectory, result.Diagnostics);
         if (process.ExitCode == 0)
         {
@@ -194,7 +194,7 @@ internal sealed class EsbuildRunner : IMinifier
         result.Success = false;
         if (result.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error) == errorsBefore)
         {
-            string detail = process.Error.Trim();
+            var detail = process.Error.Trim();
             result.Diagnostics.Add(new Diagnostic(
                 DiagnosticSeverity.Error,
                 DiagnosticCodes.EngineFailed,
@@ -205,28 +205,28 @@ internal sealed class EsbuildRunner : IMinifier
     // esbuild prints "<mark> [ERROR] message", a blank line, then "    file:line:column:".
     internal static void ParseLog(string log, string workingDirectory, List<Diagnostic> diagnostics)
     {
-        string[] lines = log.Replace("\r\n", "\n").Split('\n');
-        for (int i = 0; i < lines.Length; i++)
+        var lines = log.Replace("\r\n", "\n").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
         {
-            Match header = Header.Match(lines[i]);
+            var header = Header.Match(lines[i]);
             if (!header.Success)
             {
                 continue;
             }
 
-            bool isError = header.Groups[1].Value == "ERROR";
+            var isError = header.Groups[1].Value == "ERROR";
             string? file = null;
             int line = 0, column = 0;
 
             // The location, when there is one, follows within the next couple of lines.
-            for (int k = i + 1; k < lines.Length && k <= i + 2; k++)
+            for (var k = i + 1; k < lines.Length && k <= i + 2; k++)
             {
                 if (Header.IsMatch(lines[k]))
                 {
                     break;
                 }
 
-                Match location = Location.Match(lines[k]);
+                var location = Location.Match(lines[k]);
                 if (!location.Success)
                 {
                     continue;

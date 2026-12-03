@@ -21,7 +21,7 @@ public class InputResolverTests
         temp.Write("js/b.js", "b");
         temp.Write("js/a.js", "a");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/b.js", "js/a.js"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/b.js", "js/a.js"));
 
         CollectionAssert.AreEqual(new[] { "js/b.js", "js/a.js" }, Names(temp, inputs.Files));
     }
@@ -33,7 +33,7 @@ public class InputResolverTests
         temp.Write("js/a.js", "a");
         var diagnostics = new List<Diagnostic>();
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/a.js", "js/gone.js"), diagnostics);
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/a.js", "js/gone.js"), diagnostics);
 
         CollectionAssert.AreEqual(new[] { "js/a.js" }, Names(temp, inputs.Files));
         CollectionAssert.AreEqual(new[] { "js/gone.js" }, Names(temp, inputs.Missing));
@@ -52,7 +52,7 @@ public class InputResolverTests
         temp.Write("js/all.js", "previous output");
         temp.Write("js/all.min.js", "previous output");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "js/all.js", "js/**/*.js"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "js/all.js", "js/**/*.js"));
 
         CollectionAssert.AreEqual(new[] { "js/A.js", "js/b.js", "js/sub/c.js" }, Names(temp, inputs.Files));
     }
@@ -65,7 +65,7 @@ public class InputResolverTests
         temp.Write("js/a.min.js", "a");
         temp.Write("js/vendor/v.js", "v");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/**/*.js", "!js/**/*.min.js", "!js/vendor/**"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/**/*.js", "!js/**/*.min.js", "!js/vendor/**"));
 
         CollectionAssert.AreEqual(new[] { "js/a.js" }, Names(temp, inputs.Files));
     }
@@ -79,7 +79,7 @@ public class InputResolverTests
         temp.Write("css/skip.js", "x");
         temp.Write("css/sub/deep.css", "d");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.css", "css"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.css", "css"));
 
         CollectionAssert.AreEqual(new[] { "css/a.css", "css/b.css" }, Names(temp, inputs.Files));
     }
@@ -91,7 +91,7 @@ public class InputResolverTests
         temp.Write("js/core.js", "c");
         temp.Write("js/a.js", "a");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/core.js", "js/*.js"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/core.js", "js/*.js"));
 
         CollectionAssert.AreEqual(new[] { "js/core.js", "js/a.js" }, Names(temp, inputs.Files));
     }
@@ -102,7 +102,7 @@ public class InputResolverTests
         using var temp = new TempDir();
         var diagnostics = new List<Diagnostic>();
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "nowhere/**/*.js"), diagnostics);
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "nowhere/**/*.js"), diagnostics);
 
         Assert.IsEmpty(inputs.Files);
         Assert.AreEqual(DiagnosticCodes.PatternMatchedNothing, diagnostics.Single().Code);
@@ -117,7 +117,7 @@ public class InputResolverTests
         temp.Write("js/site.js", "what an earlier build joined");
         temp.Write("js/site.min.js", "what an earlier build minified");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "js/site.js", "js"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "js/site.js", "js"));
 
         CollectionAssert.AreEqual(new[] { "js/a.js", "js/b.js" }, Names(temp, inputs.Files));
     }
@@ -131,13 +131,13 @@ public class InputResolverTests
     public void A_pattern_needs_no_star(string pattern, string expected)
     {
         using var temp = new TempDir();
-        foreach (string file in new[] { "js/part1.js", "js/part2.js", "js/other.js", "js/v1/deep.js", "lib/x.js" })
+        foreach (var file in new[] { "js/part1.js", "js/part2.js", "js/other.js", "js/v1/deep.js", "lib/x.js" })
         {
             temp.Write(file, "x");
         }
 
         var diagnostics = new List<Diagnostic>();
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", pattern), diagnostics);
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", pattern), diagnostics);
 
         CollectionAssert.AreEqual(expected.Split(';'), Names(temp, inputs.Files));
         Assert.IsEmpty(diagnostics);
@@ -151,7 +151,7 @@ public class InputResolverTests
         temp.Write("js/i.js", "x");
         temp.Write("js/{a,b}/one.js", "x");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/[id].js", "js/{a,b}"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/[id].js", "js/{a,b}"));
 
         CollectionAssert.AreEqual(new[] { "js/[id].js", "js/{a,b}/one.js" }, Names(temp, inputs.Files));
     }
@@ -164,7 +164,7 @@ public class InputResolverTests
         temp.Write("js/b.js", "b");
         var diagnostics = new List<Diagnostic>();
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/a.js", "js/[z-a]*.js", "!js/[9-0]*"), diagnostics);
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "js/a.js", "js/[z-a]*.js", "!js/[9-0]*"), diagnostics);
 
         CollectionAssert.AreEqual(new[] { "js/a.js" }, Names(temp, inputs.Files));
         Assert.HasCount(2, diagnostics);
@@ -182,8 +182,8 @@ public class InputResolverTests
         temp.Write("out/all.js", "what an earlier build wrote");
         temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""out/all.js"", ""inputFiles"": [ ""js/a.js"", ""js/[z-a]*.js"" ], ""minify"": { ""enabled"": false } } ]");
 
-        ProjectResult built = new ProjectProcessor().Process(temp.Path);
-        CleanResult cleaned = ProjectProcessor.Clean(temp.Path);
+        var built = new ProjectProcessor().Process(temp.Path);
+        var cleaned = ProjectProcessor.Clean(temp.Path);
 
         Assert.IsFalse(built.Success);
         Assert.AreEqual(DiagnosticCodes.PatternInvalid, built.AllDiagnostics.Single().Code);
@@ -204,7 +204,7 @@ public class InputResolverTests
         using var temp = new TempDir();
         temp.Write("js/helpButton.js", "x");
 
-        ResolvedInputs inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "JS/helpbutton.js"));
+        var inputs = InputResolver.Resolve(NewBundle(temp, "out/all.js", "JS/helpbutton.js"));
 
         CollectionAssert.AreEqual(new[] { "js/helpButton.js" }, Names(temp, inputs.Files));
     }

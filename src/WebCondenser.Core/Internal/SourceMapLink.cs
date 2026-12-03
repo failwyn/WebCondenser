@@ -13,8 +13,8 @@ internal static class SourceMapLink
     public static string Strip(string css, string directory, bool read, out SourceMap? map)
     {
         map = null;
-        int link = css.LastIndexOf(Marker, StringComparison.Ordinal);
-        int end = link < 0 ? -1 : css.IndexOf("*/", link, StringComparison.Ordinal);
+        var link = css.LastIndexOf(Marker, StringComparison.Ordinal);
+        var end = link < 0 ? -1 : css.IndexOf("*/", link, StringComparison.Ordinal);
         if (end < 0 || css.Substring(end + 2).Trim().Length > 0)
         {
             return css;
@@ -24,8 +24,8 @@ internal static class SourceMapLink
         {
             try
             {
-                string url = css.Substring(link + Marker.Length, end - link - Marker.Length).Trim();
-                string? json = url.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                var url = css.Substring(link + Marker.Length, end - link - Marker.Length).Trim();
+                var json = url.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
                     ? DecodeDataUrl(css, link)
                     : ReadFile(Path.Combine(directory, Uri.UnescapeDataString(url).Replace('/', Path.DirectorySeparatorChar)));
                 map = json == null ? null : SourceMap.Parse(json, directory);
@@ -42,23 +42,23 @@ internal static class SourceMapLink
     // The JSON of a source map embedded as a data URL, starting at its comment.
     public static string DecodeDataUrl(string css, int link)
     {
-        int comma = css.IndexOf(',', link);
-        int end = comma < 0 ? -1 : css.IndexOf("*/", comma, StringComparison.Ordinal);
+        var comma = css.IndexOf(',', link);
+        var end = comma < 0 ? -1 : css.IndexOf("*/", comma, StringComparison.Ordinal);
         if (end < 0)
         {
             throw new FormatException("The embedded source map is not complete.");
         }
 
-        string payload = css.Substring(comma + 1, end - comma - 1).Trim();
+        var payload = css.Substring(comma + 1, end - comma - 1).Trim();
         if (css.IndexOf(";base64", link, comma - link, StringComparison.OrdinalIgnoreCase) >= 0)
         {
             return Encoding.UTF8.GetString(Convert.FromBase64String(payload));
         }
 
         var bytes = new MemoryStream(payload.Length);
-        for (int i = 0; i < payload.Length; i++)
+        for (var i = 0; i < payload.Length; i++)
         {
-            char c = payload[i];
+            var c = payload[i];
             if (c == '%' && i + 2 < payload.Length && Uri.IsHexDigit(payload[i + 1]) && Uri.IsHexDigit(payload[i + 2]))
             {
                 bytes.WriteByte((byte)((Uri.FromHex(payload[i + 1]) << 4) | Uri.FromHex(payload[i + 2])));
@@ -66,7 +66,7 @@ internal static class SourceMapLink
             }
             else
             {
-                byte[] plain = Encoding.UTF8.GetBytes(c.ToString());
+                var plain = Encoding.UTF8.GetBytes(c.ToString());
                 bytes.Write(plain, 0, plain.Length);
             }
         }

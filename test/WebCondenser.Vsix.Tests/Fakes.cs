@@ -9,7 +9,7 @@ namespace WebCondenser.Vsix.Tests;
 // Stands in for the person at the keyboard: records each question and gives the same answer to all.
 internal sealed class FakePrompt : IUserPrompt
 {
-    public List<string> Asked { get; } = new List<string>();
+    public List<string> Asked { get; } = [];
 
     public bool Answer { get; set; }
 
@@ -22,7 +22,7 @@ internal sealed class FakePrompt : IUserPrompt
 
 internal sealed class FakeSolution : ISolutionInfo
 {
-    public List<string> ProjectFiles { get; } = new List<string>();
+    public List<string> ProjectFiles { get; } = [];
 
     public string? Directory { get; set; }
 
@@ -37,7 +37,7 @@ internal sealed class FakeSolution : ISolutionInfo
 
 internal sealed class FakeLog : ILog
 {
-    private readonly List<string> _lines = new List<string>();
+    private readonly List<string> _lines = [];
 
     public string[] Lines
     {

@@ -19,11 +19,11 @@ public class AllowedOutputTests
     {
         using var temp = new TempDir();
         temp.Write("app/js/one.js", "var one = 1;\n");
-        string config = temp.File("app/bundleconfig.json");
+        var config = temp.File("app/bundleconfig.json");
         var processor = new BundleProcessor(new BundleProcessorOptions { AllowOutput = Below(temp.File("app")) });
 
-        BundleResult inside = processor.Process(new Bundle(config, "out/all.js", new[] { "js/one.js" }, new MinifySettings(NoMinify)));
-        BundleResult outside = processor.Process(new Bundle(config, "../elsewhere/start.cmd", new[] { "js/one.js" }, new MinifySettings(NoMinify)));
+        var inside = processor.Process(new Bundle(config, "out/all.js", ["js/one.js"], new MinifySettings(NoMinify)));
+        var outside = processor.Process(new Bundle(config, "../elsewhere/start.cmd", ["js/one.js"], new MinifySettings(NoMinify)));
 
         Assert.IsTrue(inside.Success);
         Assert.IsTrue(temp.Exists("app/out/all.js"));
@@ -40,8 +40,8 @@ public class AllowedOutputTests
         using var temp = new TempDir();
         temp.Write("app/js/one.js", "var one = 1;\n");
 
-        BundleResult result = new BundleProcessor().Process(
-            new Bundle(temp.File("app/bundleconfig.json"), "../shared/all.js", new[] { "js/one.js" }, new MinifySettings(NoMinify)));
+        var result = new BundleProcessor().Process(
+            new Bundle(temp.File("app/bundleconfig.json"), "../shared/all.js", ["js/one.js"], new MinifySettings(NoMinify)));
 
         Assert.IsTrue(result.Success);
         Assert.IsTrue(temp.Exists("shared/all.js"));
@@ -54,7 +54,7 @@ public class AllowedOutputTests
         temp.Write("app/scss/site.scss", ".a { color: red; }\n");
         var entry = new CompileEntry(temp.File("app/compilerconfig.json"), "scss/site.scss", "../elsewhere/site.css");
 
-        CompileResult result = new CompileProcessor(new CompileProcessorOptions { AllowOutput = Below(temp.File("app")) }).Process(entry);
+        var result = new CompileProcessor(new CompileProcessorOptions { AllowOutput = Below(temp.File("app")) }).Process(entry);
 
         Assert.IsFalse(result.Success);
         Assert.AreEqual(DiagnosticCodes.OutputNotAllowed, result.Diagnostics.Single().Code);
@@ -80,7 +80,7 @@ public class AllowedOutputTests
             },
         };
 
-        ProjectResult result = new ProjectProcessor(options).Process(temp.File("app"));
+        var result = new ProjectProcessor(options).Process(temp.File("app"));
 
         Assert.IsFalse(result.Success);
         CollectionAssert.AreEqual(new[] { temp.File("elsewhere/all.js"), temp.File("app/out/all.js") }, asked);
@@ -102,7 +102,7 @@ public class AllowedOutputTests
         temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""lib/x.min.js"", ""inputFiles"": [ ""lib/x.js"" ] } ]");
         temp.Write("compilerconfig.json", @"[ { ""inputFile"": ""scss/site.scss"", ""outputFile"": ""css/site.css"", ""minify"": { ""enabled"": false } } ]");
 
-        CleanResult result = ProjectProcessor.Clean(temp.Path);
+        var result = ProjectProcessor.Clean(temp.Path);
 
         CollectionAssert.AreEquivalent(new[] { temp.File("lib/x.min.js"), temp.File("css/site.css") }, result.DeletedFiles.ToArray());
         Assert.IsTrue(temp.Exists("lib/x.min.js.map"));
@@ -117,12 +117,12 @@ public class AllowedOutputTests
         using var temp = new TempDir();
         temp.Write("js/one.js", "var one = 1;\n");
         temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""out/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""sourceMap"": true, ""minify"": { ""gzip"": true } } ]");
-        foreach (string file in new[] { "out/all.js", "out/all.min.js", "out/all.min.js.map", "out/all.min.js.gz", "out/all.js.gz" })
+        foreach (var file in new[] { "out/all.js", "out/all.min.js", "out/all.min.js.map", "out/all.min.js.gz", "out/all.js.gz" })
         {
             temp.Write(file, "x");
         }
 
-        CleanResult result = ProjectProcessor.Clean(temp.Path);
+        var result = ProjectProcessor.Clean(temp.Path);
 
         CollectionAssert.AreEquivalent(
             new[] { "out/all.js", "out/all.min.js", "out/all.min.js.map", "out/all.min.js.gz" }.Select(temp.File).ToArray(),
@@ -145,7 +145,7 @@ public class AllowedOutputTests
         temp.Write("elsewhere/site.css", "someone else's file");
         temp.Write("app/out/all.js", "var one = 1;");
 
-        CleanResult guarded = ProjectProcessor.Clean(temp.File("app"), Below(temp.File("app")));
+        var guarded = ProjectProcessor.Clean(temp.File("app"), Below(temp.File("app")));
 
         CollectionAssert.AreEqual(new[] { temp.File("app/out/all.js") }, guarded.DeletedFiles.ToArray());
         Assert.IsFalse(guarded.Success);
@@ -153,7 +153,7 @@ public class AllowedOutputTests
         Assert.IsTrue(temp.Exists("elsewhere/all.js"));
         Assert.IsTrue(temp.Exists("elsewhere/site.css"));
 
-        CleanResult open = ProjectProcessor.Clean(temp.File("app"));
+        var open = ProjectProcessor.Clean(temp.File("app"));
 
         Assert.IsTrue(open.Success);
         Assert.IsFalse(temp.Exists("elsewhere/all.js"));

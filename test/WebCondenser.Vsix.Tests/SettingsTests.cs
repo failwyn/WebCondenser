@@ -13,16 +13,16 @@ public class SettingsTests
     public void The_users_settings_are_saved_and_the_approved_folders_are_kept()
     {
         using var temp = new TempDir();
-        string file = temp.File("user/settings.json");
+        var file = temp.File("user/settings.json");
         var existing = new UserSettings();
         existing.OutputFolders.Add(@"D:\Sites\shared");
         existing.Save(file);
         var files = new SettingsFiles(file);
 
-        string? problem = files.SaveUser(" https://mirror.example/npm ", @" D:\engines ", offline: true);
+        var problem = files.SaveUser(" https://mirror.example/npm ", @" D:\engines ", offline: true);
 
         Assert.IsNull(problem);
-        UserSettings saved = files.LoadUser();
+        var saved = files.LoadUser();
         Assert.AreEqual("https://mirror.example/npm", saved.MirrorUrl);
         Assert.AreEqual(@"D:\engines", saved.CacheDirectory);
         Assert.IsTrue(saved.Offline);
@@ -55,9 +55,9 @@ public class SettingsTests
     public void An_engines_versions_are_listed_newest_first_with_the_cached_ones_marked()
     {
         var choice = new EngineChoice(EngineKind.Esbuild, "esbuild", "hint", _ => System.Threading.Tasks.Task.CompletedTask);
-        string standard = EngineResolver.DefaultVersion(EngineKind.Esbuild);
+        var standard = EngineResolver.DefaultVersion(EngineKind.Esbuild);
 
-        choice.Show(new[] { "0.25.0", "0.30.1", "0.27.2" }, new[] { "0.27.2" }, "0.27.2");
+        choice.Show(["0.25.0", "0.30.1", "0.27.2"], ["0.27.2"], "0.27.2");
 
         CollectionAssert.AreEqual(
             new[] { $"Default ({standard})", "0.30.1", standard, "0.27.2 (cached)", "0.25.0" },
@@ -65,13 +65,13 @@ public class SettingsTests
         Assert.AreEqual("0.27.2", choice.Chosen);
         Assert.IsTrue(choice.CanRemove);
 
-        choice.Mark(new string[0]);
+        choice.Mark([]);
 
         Assert.AreEqual("0.27.2", choice.Chosen, "marking again leaves the selection alone");
         Assert.IsFalse(choice.CanRemove);
         Assert.IsFalse(choice.Versions.Any(v => v.Label.Contains("cached")));
 
-        choice.Show(new string[0], new string[0], null);
+        choice.Show([], [], null);
 
         Assert.IsNull(choice.Chosen, "nothing pinned selects the default entry");
         Assert.AreEqual(0, choice.Selected);

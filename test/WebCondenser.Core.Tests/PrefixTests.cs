@@ -50,9 +50,9 @@ public class PrefixTests
 
     private static string EmbeddedMap(string css)
     {
-        int start = css.LastIndexOf(MapPrefix, StringComparison.Ordinal);
+        var start = css.LastIndexOf(MapPrefix, StringComparison.Ordinal);
         Assert.IsTrue(start >= 0, "no embedded source map");
-        string encoded = css.Substring(start + MapPrefix.Length);
+        var encoded = css.Substring(start + MapPrefix.Length);
         return Encoding.UTF8.GetString(Convert.FromBase64String(encoded.Substring(0, encoded.LastIndexOf(" */", StringComparison.Ordinal))));
     }
 
@@ -90,11 +90,11 @@ public class PrefixTests
 
         using var temp = new TempDir();
         temp.Write("webcondenser.json", "{ \"engines\": { \"lightningcss\": \"1.30.2\" } }");
-        ProjectSettings settings = ProjectSettings.Load(temp.Path);
+        var settings = ProjectSettings.Load(temp.Path);
         Assert.IsEmpty(settings.Diagnostics);
         Assert.AreEqual("1.30.2", settings.GetEngineVersion(EngineKind.LightningCss));
 
-        EngineResolverOptions options = EngineResolverOptions.From(name => name == EngineResolverOptions.LightningCssPathVariable ? @"D:\tools\lightningcss.exe" : null);
+        var options = EngineResolverOptions.From(name => name == EngineResolverOptions.LightningCssPathVariable ? @"D:\tools\lightningcss.exe" : null);
         Assert.AreEqual(@"D:\tools\lightningcss.exe", options.ExplicitPaths[EngineKind.LightningCss]);
     }
 
@@ -114,10 +114,10 @@ public class PrefixTests
     [TestCategory("Integration")]
     public void Without_lightning_css_a_stylesheet_that_asks_for_prefixes_is_not_written()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var processor = new CompileProcessor(new CompileProcessorOptions { SassPath = TestEngine.SassPath, Force = true });
 
-        CompileResult result = processor.Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers }));
+        var result = processor.Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers }));
 
         Assert.IsFalse(result.Success);
         Assert.AreEqual(DiagnosticCodes.EngineMissing, result.Diagnostics.Single().Code);
@@ -128,13 +128,13 @@ public class PrefixTests
     [TestCategory("Integration")]
     public void Prefixes_are_added_for_the_browsers_asked_for_and_reach_the_minified_copy()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers }, minify: true));
+        var result = NewProcessor().Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers }, minify: true));
 
         Assert.IsEmpty(result.Diagnostics, Problems(result));
-        string css = temp.Read("css/site.css");
-        foreach (string expected in new[] { "-webkit-user-select: none", "-moz-user-select: none", "-ms-user-select: none", "user-select: none", "display: -webkit-box", "display: -ms-flexbox", "display: flex" })
+        var css = temp.Read("css/site.css");
+        foreach (var expected in new[] { "-webkit-user-select: none", "-moz-user-select: none", "-ms-user-select: none", "user-select: none", "display: -webkit-box", "display: -ms-flexbox", "display: flex" })
         {
             StringAssert.Contains(css, expected);
         }
@@ -148,24 +148,24 @@ public class PrefixTests
     [TestCategory("Integration")]
     public void The_source_map_of_a_prefixed_stylesheet_still_leads_to_the_sass_file()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var options = new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers, ["sourceMap"] = true, ["relativeUrls"] = false };
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "wwwroot/css/site.css", options));
+        var result = NewProcessor().Process(NewEntry(temp, "wwwroot/css/site.css", options));
 
         Assert.IsEmpty(result.Diagnostics, Problems(result));
-        string css = temp.Read("wwwroot/css/site.css");
+        var css = temp.Read("wwwroot/css/site.css");
         StringAssert.EndsWith(css, " */");
-        string json = EmbeddedMap(css);
+        var json = EmbeddedMap(css);
         StringAssert.Contains(json, "\"file\":\"site.css\"");
         StringAssert.Contains(json, "\"../../scss/site.scss\"");
         StringAssert.Contains(json, "\"sourcesContent\":[");
         Assert.DoesNotContain(".tmp", json);
 
-        SourceMap map = SourceMap.Parse(json, temp.File("wwwroot/css"));
+        var map = SourceMap.Parse(json, temp.File("wwwroot/css"));
         CollectionAssert.Contains(map.Sources, temp.File("scss/site.scss"));
-        int line = Array.FindIndex(css.Replace("\r\n", "\n").Split('\n'), l => l.StartsWith(".b", StringComparison.Ordinal));
-        Assert.IsTrue(map.TryLookup(line, 0, out Segment rule), "the second rule is mapped");
+        var line = Array.FindIndex(css.Replace("\r\n", "\n").Split('\n'), l => l.StartsWith(".b", StringComparison.Ordinal));
+        Assert.IsTrue(map.TryLookup(line, 0, out var rule), "the second rule is mapped");
         Assert.AreEqual(temp.File("scss/site.scss"), map.Sources[rule.Source]);
         Assert.AreEqual(5, rule.SrcLine, "it comes from the sixth line of the Sass file");
         CollectionAssert.AreEquivalent(new[] { "site.css" }, Directory.GetFiles(temp.File("wwwroot/css")).Select(Path.GetFileName).ToArray());
@@ -179,17 +179,17 @@ public class PrefixTests
     [TestCategory("Integration")]
     public void What_lightning_css_cannot_read_is_reported_and_the_rest_is_written()
     {
-        using TempDir temp = NewProject(".a {\n  #{'*zoom'}: 1;\n  user-select: none;\n}\n");
+        using var temp = NewProject(".a {\n  #{'*zoom'}: 1;\n  user-select: none;\n}\n");
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers }));
+        var result = NewProcessor().Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers }));
 
         Assert.IsTrue(result.Success, Problems(result));
-        Diagnostic warning = result.Diagnostics.Single();
+        var warning = result.Diagnostics.Single();
         Assert.AreEqual(DiagnosticSeverity.Warning, warning.Severity);
         Assert.AreEqual(DiagnosticCodes.EngineWarning, warning.Code);
         Assert.AreEqual(temp.File("css/site.css"), warning.File);
         StringAssert.StartsWith(warning.Message, "Lightning CSS: ");
-        string css = temp.Read("css/site.css");
+        var css = temp.Read("css/site.css");
         Assert.DoesNotContain("zoom", css);
         StringAssert.Contains(css, "-webkit-user-select: none");
     }
@@ -198,12 +198,12 @@ public class PrefixTests
     [TestCategory("Integration")]
     public void A_browser_list_that_cannot_be_read_is_an_error_and_nothing_is_written()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = "no such browser 3" }));
+        var result = NewProcessor().Process(NewEntry(temp, "css/site.css", new Dictionary<string, object?> { ["autoPrefix"] = "no such browser 3" }));
 
         Assert.IsFalse(result.Success, temp.Exists("css/site.css") ? temp.Read("css/site.css") : "nothing written");
-        Diagnostic error = result.Diagnostics.Single();
+        var error = result.Diagnostics.Single();
         Assert.AreEqual(DiagnosticCodes.EngineError, error.Code);
         StringAssert.Contains(error.Message, "no such browser 3");
         Assert.IsFalse(temp.Exists("css/site.css"));
@@ -214,7 +214,7 @@ public class PrefixTests
     {
         const string Css = "/*! banner */\n.a { color: red; }\n/* between\n   rules */\n.b {\n  /* inside */\n  content: \"/* not a comment */\";\n  background: url(data:x/*y*/z);\n}\n@media print {\n  /* in media */\n  .c { margin: 0; /* trailing */ }\n}\n";
 
-        List<CssComment> comments = CssComments.Find(Css);
+        var comments = CssComments.Find(Css);
 
         CollectionAssert.AreEqual(
             new[] { "/*! banner */", "/* between\n   rules */", "/* inside */", "/* in media */", "/* trailing */" },
@@ -228,23 +228,23 @@ public class PrefixTests
     [TestMethod]
     public void A_map_can_be_carried_on_through_the_map_before_it_and_make_room_for_new_lines()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "wc-map");
-        SourceMap origin = SourceMap.Parse("{\"version\":3,\"sources\":[\"a.scss\",\"b.scss\"],\"sourcesContent\":[\"aa\",\"bb\"],\"names\":[],\"mappings\":\"AAAA;ACEA;\"}", folder);
-        SourceMap step = SourceMap.Parse("{\"version\":3,\"sources\":[\"step.css\"],\"names\":[],\"mappings\":\"AACA;AADA;AAIA\"}", folder);
+        var folder = Path.Combine(Path.GetTempPath(), "wc-map");
+        var origin = SourceMap.Parse("{\"version\":3,\"sources\":[\"a.scss\",\"b.scss\"],\"sourcesContent\":[\"aa\",\"bb\"],\"names\":[],\"mappings\":\"AAAA;ACEA;\"}", folder);
+        var step = SourceMap.Parse("{\"version\":3,\"sources\":[\"step.css\"],\"names\":[],\"mappings\":\"AACA;AADA;AAIA\"}", folder);
 
         step.InsertEmptyLines(1, 2);
-        SourceMap joined = step.Through(origin);
-        string json = joined.ToJson(folder, "out.css", null);
+        var joined = step.Through(origin);
+        var json = joined.ToJson(folder, "out.css", null);
 
         StringAssert.Contains(json, "\"sources\":[\"a.scss\",\"b.scss\"]");
         StringAssert.Contains(json, "\"sourcesContent\":[\"aa\",\"bb\"]");
         Assert.HasCount(5, joined.Lines);
-        Assert.IsTrue(joined.TryLookup(0, 0, out Segment first));
+        Assert.IsTrue(joined.TryLookup(0, 0, out var first));
         Assert.AreEqual(1, first.Source, "line 2 of the step file came from b.scss");
         Assert.AreEqual(2, first.SrcLine);
         Assert.IsEmpty(joined.Lines[1]);
         Assert.IsEmpty(joined.Lines[2]);
-        Assert.IsTrue(joined.TryLookup(3, 0, out Segment second));
+        Assert.IsTrue(joined.TryLookup(3, 0, out var second));
         Assert.AreEqual(0, second.Source);
         Assert.IsFalse(joined.TryLookup(4, 0, out _), "a line the first map says nothing about maps to nothing");
     }
@@ -254,40 +254,40 @@ public class PrefixTests
     public void Comments_are_put_back_in_front_of_the_rules_they_stood_before()
     {
         const string Scss = "/*! banner one */\n.a {\n  color: red;\n  user-select: none;\n}\n/* between rules */\n.b {\n  /* inside a rule */\n  display: flex;\n}\n@media (min-width: 10px) {\n  /* inside media */\n  .c { appearance: none; }\n}\n.empty { }\n/*! banner two */\n.d { color: blue; }\n";
-        using TempDir temp = NewProject(Scss);
+        using var temp = NewProject(Scss);
         var options = new Dictionary<string, object?> { ["autoPrefix"] = OldBrowsers, ["sourceMap"] = true, ["relativeUrls"] = false };
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "css/site.css", options, minify: true));
+        var result = NewProcessor().Process(NewEntry(temp, "css/site.css", options, minify: true));
 
         Assert.IsEmpty(result.Diagnostics, Problems(result));
-        string css = temp.Read("css/site.css").Replace("\r\n", "\n");
+        var css = temp.Read("css/site.css").Replace("\r\n", "\n");
         string[] order =
-        {
+        [
             "/*! banner one */", ".a {", "-webkit-user-select: none", "/* between rules */", ".b {", "/* inside a rule */", "display: flex",
             "@media (min-width: 10px) {", "/* inside media */", ".c {", "/*! banner two */", ".d {", "/*# sourceMappingURL=",
-        };
-        int at = -1;
-        foreach (string expected in order)
+        ];
+        var at = -1;
+        foreach (var expected in order)
         {
-            int found = css.IndexOf(expected, at + 1, StringComparison.Ordinal);
+            var found = css.IndexOf(expected, at + 1, StringComparison.Ordinal);
             Assert.IsTrue(found > at, $"'{expected}' is missing or out of place in:\n{css.Substring(0, css.IndexOf("/*# sourceMappingURL=", StringComparison.Ordinal))}");
             at = found;
         }
 
-        foreach (string once in new[] { "/*! banner one */", "/* between rules */", "/* inside a rule */", "/* inside media */", "/*! banner two */" })
+        foreach (var once in new[] { "/*! banner one */", "/* between rules */", "/* inside a rule */", "/* inside media */", "/*! banner two */" })
         {
             Assert.AreEqual(css.IndexOf(once, StringComparison.Ordinal), css.LastIndexOf(once, StringComparison.Ordinal), once + " appears more than once");
         }
 
         StringAssert.Contains(css, "  /* inside a rule */\n", "a comment inside a rule is indented with its declarations");
 
-        SourceMap map = SourceMap.Parse(EmbeddedMap(css), temp.File("css"));
-        int line = Array.FindIndex(css.Split('\n'), l => l.StartsWith(".d {", StringComparison.Ordinal));
-        Assert.IsTrue(map.TryLookup(line, 0, out Segment rule), "the map kept in step with the added lines");
+        var map = SourceMap.Parse(EmbeddedMap(css), temp.File("css"));
+        var line = Array.FindIndex(css.Split('\n'), l => l.StartsWith(".d {", StringComparison.Ordinal));
+        Assert.IsTrue(map.TryLookup(line, 0, out var rule), "the map kept in step with the added lines");
         Assert.AreEqual(16, rule.SrcLine);
         Assert.AreEqual(temp.File("scss/site.scss"), map.Sources[rule.Source]);
 
-        string minified = temp.Read("css/site.min.css");
+        var minified = temp.Read("css/site.min.css");
         StringAssert.Contains(minified, "/*! banner one */");
         StringAssert.Contains(minified, "/*! banner two */");
         Assert.DoesNotContain("between rules", minified);

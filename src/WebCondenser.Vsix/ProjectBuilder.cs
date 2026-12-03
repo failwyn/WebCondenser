@@ -34,8 +34,8 @@ internal sealed class ProjectBuilder
     // quiet leaves out the summary when nothing was written and nothing went wrong.
     public async Task<bool> BuildAsync(string path, bool force, bool quiet, CancellationToken cancellationToken)
     {
-        string directory = DirectoryOf(path);
-        SemaphoreSlim gate = _gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
+        var directory = DirectoryOf(path);
+        var gate = _gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -54,20 +54,20 @@ internal sealed class ProjectBuilder
 
     public async Task<bool> CleanAsync(string path, CancellationToken cancellationToken)
     {
-        string directory = DirectoryOf(path);
-        SemaphoreSlim gate = _gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
+        var directory = DirectoryOf(path);
+        var gate = _gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            Func<string, bool> allowed = await _guard.ForAsync(path, directory, ask: false, cancellationToken).ConfigureAwait(false);
-            CleanResult result = await Task.Run(() => ProjectProcessor.Clean(path, allowed), cancellationToken).ConfigureAwait(false);
-            string name = Path.GetFileName(directory);
-            foreach (string file in result.DeletedFiles)
+            var allowed = await _guard.ForAsync(path, directory, ask: false, cancellationToken).ConfigureAwait(false);
+            var result = await Task.Run(() => ProjectProcessor.Clean(path, allowed), cancellationToken).ConfigureAwait(false);
+            var name = Path.GetFileName(directory);
+            foreach (var file in result.DeletedFiles)
             {
                 _log.Write($"[{name}] deleted     {Relative(directory, file)}");
             }
 
-            foreach (Diagnostic diagnostic in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+            foreach (var diagnostic in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
             {
                 _log.Write(diagnostic);
             }
@@ -88,25 +88,25 @@ internal sealed class ProjectBuilder
 
     private async Task<bool> BuildCoreAsync(string path, string directory, bool force, bool quiet, CancellationToken cancellationToken)
     {
-        string name = Path.GetFileName(directory);
+        var name = Path.GetFileName(directory);
         var watch = Stopwatch.StartNew();
 
         // A project whose settings cannot be read is not built, so there is nothing to ask about.
-        bool ask = !ProjectSettings.Load(directory).HasErrors;
-        Func<string, bool> allowed = await _guard.ForAsync(path, directory, ask, cancellationToken).ConfigureAwait(false);
-        string settingsFile = Path.Combine(directory, ProjectSettings.FileName);
+        var ask = !ProjectSettings.Load(directory).HasErrors;
+        var allowed = await _guard.ForAsync(path, directory, ask, cancellationToken).ConfigureAwait(false);
+        var settingsFile = Path.Combine(directory, ProjectSettings.FileName);
         var host = new Host(this, name, File.Exists(settingsFile) ? settingsFile : path, allowed);
         var options = new ProjectBuildOptions { Force = force, Engines = EngineOptions() };
 
-        ProjectResult? result = await ProjectBuild.RunAsync(path, host, options, cancellationToken).ConfigureAwait(false);
+        var result = await ProjectBuild.RunAsync(path, host, options, cancellationToken).ConfigureAwait(false);
         if (result == null)
         {
             return false;
         }
 
-        List<Diagnostic> all = result.AllDiagnostics.ToList();
-        int errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
-        int warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning);
+        var all = result.AllDiagnostics.ToList();
+        var errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
+        var warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning);
         if (!quiet || host.Written > 0 || errors > 0 || warnings > 0)
         {
             _log.Write(
@@ -169,7 +169,7 @@ internal sealed class ProjectBuilder
                 _builder._log.Write($"[{_name}] {done,-11} {output}");
             }
 
-            foreach (Diagnostic diagnostic in diagnostics)
+            foreach (var diagnostic in diagnostics)
             {
                 _builder._log.Write(diagnostic);
             }

@@ -63,7 +63,7 @@ public class ProjectProcessorTests
     [TestMethod]
     public void Required_engines_for_one_config_file_ignore_the_other()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
         CollectionAssert.AreEqual(new[] { EngineKind.Sass }, ProjectProcessor.RequiredEngines(temp.File("compilerconfig.json")).ToArray());
         CollectionAssert.AreEqual(new[] { EngineKind.Esbuild }, ProjectProcessor.RequiredEngines(temp.File("bundleconfig.json")).ToArray());
@@ -74,17 +74,17 @@ public class ProjectProcessorTests
     [TestCategory("Integration")]
     public void A_config_file_limits_the_work_to_that_file()
     {
-        using TempDir temp = NewProject();
-        ProjectProcessor processor = NewProcessor();
+        using var temp = NewProject();
+        var processor = NewProcessor();
 
-        ProjectResult bundlesOnly = processor.Process(temp.File("bundleconfig.json"));
+        var bundlesOnly = processor.Process(temp.File("bundleconfig.json"));
         Assert.IsTrue(bundlesOnly.Success);
         Assert.IsEmpty(bundlesOnly.Compiled);
         Assert.HasCount(1, bundlesOnly.Bundles);
         Assert.IsFalse(temp.Exists("css/site.css"));
         Assert.IsTrue(temp.Exists("js/all.min.js"));
 
-        ProjectResult compileOnly = processor.Process(temp.File("compilerconfig.json"));
+        var compileOnly = processor.Process(temp.File("compilerconfig.json"));
         Assert.IsTrue(compileOnly.Success);
         Assert.HasCount(1, compileOnly.Compiled);
         Assert.IsEmpty(compileOnly.Bundles);
@@ -95,13 +95,13 @@ public class ProjectProcessorTests
     [TestCategory("Integration")]
     public void The_defaults_file_and_the_combined_file_stand_for_their_entries()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("compilerconfig.json.defaults", @"{ ""compilers"": { ""sass"": { ""style"": ""compressed"" } } }");
         temp.Write("webcondenser.json", "{ }");
-        ProjectProcessor processor = NewProcessor();
+        var processor = NewProcessor();
 
-        ProjectResult fromDefaults = processor.Process(temp.File("compilerconfig.json.defaults"));
-        ProjectResult fromCombined = processor.Process(temp.File("webcondenser.json"));
+        var fromDefaults = processor.Process(temp.File("compilerconfig.json.defaults"));
+        var fromCombined = processor.Process(temp.File("webcondenser.json"));
 
         Assert.HasCount(1, fromDefaults.Compiled);
         Assert.IsEmpty(fromDefaults.Bundles);
@@ -114,15 +114,15 @@ public class ProjectProcessorTests
     [TestCategory("Integration")]
     public void Each_result_is_announced_as_it_finishes()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var seen = new List<string>();
-        ProjectProcessor processor = NewProcessor(new ProjectProcessorOptions
+        var processor = NewProcessor(new ProjectProcessorOptions
         {
             Compiled = r => seen.Add("compiled " + r.Entry.OutputFile),
             Bundled = r => seen.Add("bundled " + r.Bundle.OutputFileName),
         });
 
-        ProjectResult result = processor.Process(temp.Path);
+        var result = processor.Process(temp.Path);
 
         Assert.IsTrue(result.Success);
         CollectionAssert.AreEqual(new[] { "compiled css/site.css", "bundled js/all.min.js" }, seen);
@@ -143,7 +143,7 @@ public class ProjectProcessorTests
   ]
 }");
 
-        ProjectResult result = NewProcessor().Process(temp.Path);
+        var result = NewProcessor().Process(temp.Path);
 
         Assert.IsTrue(result.Success);
         Assert.IsTrue(temp.Exists("css/a.min.css"));
@@ -154,10 +154,10 @@ public class ProjectProcessorTests
     [TestMethod]
     public void A_broken_settings_file_stops_the_run()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("webcondenser.json", "{ \"engines\": 5 }");
 
-        ProjectResult result = new ProjectProcessor().Process(temp.Path);
+        var result = new ProjectProcessor().Process(temp.Path);
 
         Assert.IsFalse(result.Success);
         Assert.IsEmpty(result.Compiled);
@@ -169,10 +169,10 @@ public class ProjectProcessorTests
     [TestCategory("Integration")]
     public void Clean_deletes_what_a_build_wrote_and_nothing_else()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         Assert.IsTrue(NewProcessor().Process(temp.Path).Success);
 
-        CleanResult result = ProjectProcessor.Clean(temp.Path);
+        var result = ProjectProcessor.Clean(temp.Path);
 
         Assert.IsTrue(result.Success);
         CollectionAssert.AreEquivalent(new[] { temp.File("css/site.css"), temp.File("js/all.min.js") }, result.DeletedFiles.ToArray());
@@ -193,7 +193,7 @@ public class ProjectProcessorTests
         temp.Write("pages/a.html", "<p>a</p>");
         temp.Write("pages/all.min.html", "<p>a</p>");
 
-        CleanResult result = ProjectProcessor.Clean(temp.Path);
+        var result = ProjectProcessor.Clean(temp.Path);
 
         Assert.IsEmpty(result.DeletedFiles);
         Assert.IsTrue(temp.Exists("less/site.css"));
@@ -204,11 +204,11 @@ public class ProjectProcessorTests
     [TestMethod]
     public void Clean_for_one_config_file_leaves_the_other_files_outputs()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("css/site.css", ".a{}");
         temp.Write("js/all.min.js", "var a;");
 
-        CleanResult result = ProjectProcessor.Clean(temp.File("bundleconfig.json"));
+        var result = ProjectProcessor.Clean(temp.File("bundleconfig.json"));
 
         CollectionAssert.AreEqual(new[] { temp.File("js/all.min.js") }, result.DeletedFiles.ToArray());
         Assert.IsTrue(temp.Exists("css/site.css"));
@@ -227,8 +227,8 @@ public class ProjectProcessorTests
             [EngineResolverOptions.SassPathVariable] = "  ",
         };
 
-        EngineResolverOptions set = EngineResolverOptions.From(name => variables.TryGetValue(name, out string? value) ? value : null);
-        EngineResolverOptions unset = EngineResolverOptions.From(_ => null);
+        var set = EngineResolverOptions.From(name => variables.TryGetValue(name, out var value) ? value : null);
+        var unset = EngineResolverOptions.From(_ => null);
 
         Assert.AreEqual(@"D:\engines", set.CacheDirectory);
         Assert.AreEqual("https://mirror.example/npm", set.MirrorUrl);
@@ -248,23 +248,23 @@ public class ProjectProcessorTests
     public async Task An_engine_can_be_installed_for_another_platform()
     {
         using var temp = new TempDir();
-        string other = Rid == "win-x64" ? "win-arm64" : "win-x64";
-        byte[] tarball = TarBuilder.Create(
+        var other = Rid == "win-x64" ? "win-arm64" : "win-x64";
+        var tarball = TarBuilder.Create(
             ("package/dart-sass/src/dart.exe", Encoding.ASCII.GetBytes("dart")),
             ("package/dart-sass/src/sass.snapshot", Encoding.ASCII.GetBytes("snapshot")));
         string integrity;
-        using (SHA512 sha = SHA512.Create())
+        using (var sha = SHA512.Create())
         {
             integrity = "sha512-" + Convert.ToBase64String(sha.ComputeHash(tarball));
         }
 
-        string package = EngineInfo.Of(EngineKind.Sass).PackageName(other);
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Sass, "9.9.9", other, package, integrity) });
+        var package = EngineInfo.Of(EngineKind.Sass).PackageName(other);
+        var manifest = new EngineManifest([new EngineRelease(EngineKind.Sass, "9.9.9", other, package, integrity)]);
         var handler = new FakeHttpHandler(_ => FakeHttpHandler.Bytes(tarball));
         var resolver = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler }, manifest);
 
-        EngineLocation first = await resolver.InstallAsync(EngineKind.Sass, "9.9.9", other);
-        EngineLocation second = await resolver.InstallAsync(EngineKind.Sass, "9.9.9", other);
+        var first = await resolver.InstallAsync(EngineKind.Sass, "9.9.9", other);
+        var second = await resolver.InstallAsync(EngineKind.Sass, "9.9.9", other);
 
         Assert.AreEqual(EngineSource.Download, first.Source);
         Assert.AreEqual(temp.File($"cache/sass/9.9.9/{other}/src/dart.exe"), first.Path);
@@ -277,15 +277,15 @@ public class ProjectProcessorTests
     public async Task A_package_folder_named_by_the_host_is_used_without_reading_the_project()
     {
         using var temp = new TempDir();
-        string package = temp.File("packages/WebCondenser.Build.1.4.0");
-        string exe = temp.Write($"packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
+        var package = temp.File("packages/WebCondenser.Build.1.4.0");
+        var exe = temp.Write($"packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
         temp.Write("packages/WebCondenser.Build.1.4.0/tools/engines.json", "{ \"esbuild\": \"0.28.2\" }");
         var messages = new List<string>();
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, PackageDirectory = package, Log = messages.Add, VerifyFiles = false };
         temp.Write("app/webcondenser.json", "{ \"engines\": { \"esbuild\": \"0.28.1\" } }");
 
-        EngineLocation fromPackage = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
-        EngineResolutionException pinned = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var fromPackage = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
+        var pinned = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app")));
 
         Assert.AreEqual(EngineSource.NuGetPackage, fromPackage.Source);
@@ -299,30 +299,30 @@ public class ProjectProcessorTests
     public async Task Exporting_writes_the_layout_a_package_carries()
     {
         using var temp = new TempDir();
-        byte[] sass = TarBuilder.Create(
+        var sass = TarBuilder.Create(
             ("package/dart-sass/sass.bat", Encoding.ASCII.GetBytes("bat")),
             ("package/dart-sass/src/dart.exe", Encoding.ASCII.GetBytes("dart")),
             ("package/dart-sass/src/sass.snapshot", Encoding.ASCII.GetBytes("snapshot")),
             ("package/dart-sass/src/LICENSE", Encoding.ASCII.GetBytes("licence")));
-        byte[] esbuild = TarBuilder.Create(
+        var esbuild = TarBuilder.Create(
             ("package/esbuild.exe", Encoding.ASCII.GetBytes("esbuild")),
             ("package/README.md", Encoding.ASCII.GetBytes("readme")));
         string Integrity(byte[] bytes)
         {
-            using SHA512 sha = SHA512.Create();
+            using var sha = SHA512.Create();
             return "sha512-" + Convert.ToBase64String(sha.ComputeHash(bytes));
         }
 
-        var manifest = new EngineManifest(new[]
-        {
+        var manifest = new EngineManifest(
+        [
             new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineInfo.Of(EngineKind.Sass).PackageName(Rid), Integrity(sass)),
             new EngineRelease(EngineKind.Esbuild, "8.8.8", Rid, EngineInfo.Of(EngineKind.Esbuild).PackageName(Rid), Integrity(esbuild)),
-        });
+        ]);
         var handler = new FakeHttpHandler(uri => FakeHttpHandler.Bytes(uri.AbsoluteUri.Contains("sass") ? sass : esbuild));
         var resolver = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler }, manifest);
-        string tools = temp.File("tools");
+        var tools = temp.File("tools");
 
-        EngineLocation first = await resolver.ExportAsync(EngineKind.Sass, tools, "9.9.9", Rid);
+        var first = await resolver.ExportAsync(EngineKind.Sass, tools, "9.9.9", Rid);
         await resolver.ExportAsync(EngineKind.Esbuild, tools, "8.8.8", Rid);
 
         Assert.AreEqual(temp.File($"tools/sass/{Rid}/src/dart.exe"), first.Path);
@@ -334,7 +334,7 @@ public class ProjectProcessorTests
         Assert.AreEqual("{ \"esbuild\": \"8.8.8\", \"sass\": \"9.9.9\" }", temp.Read("tools/engines.json").Trim());
 
         var fromTools = new EngineResolver(new EngineResolverOptions { CacheDirectory = temp.File("other"), AllowDownload = false, PackageDirectory = temp.Path });
-        EngineLocation found = await fromTools.ResolveAsync(EngineKind.Sass);
+        var found = await fromTools.ResolveAsync(EngineKind.Sass);
         Assert.AreEqual(EngineSource.NuGetPackage, found.Source);
         Assert.AreEqual("9.9.9", found.Version);
     }

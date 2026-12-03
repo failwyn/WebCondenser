@@ -30,8 +30,8 @@ internal sealed class OutputLog : ILog
 
     private async Task PumpAsync()
     {
-        bool paneFailed = false;
-        await foreach (string line in _lines.Reader.ReadAllAsync().ConfigureAwait(false))
+        var paneFailed = false;
+        await foreach (var line in _lines.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             ToFile(line);
             if (paneFailed)

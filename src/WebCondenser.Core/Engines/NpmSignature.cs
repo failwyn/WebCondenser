@@ -27,29 +27,29 @@ internal static class NpmSignature
     // True when only a retired key signed, so that the day the version was published decides.
     public static bool NeedsPublishTime(IEnumerable<KeyValuePair<string, string>> signatures)
     {
-        List<string> keys = signatures.Select(s => s.Key).Where(TrustedKeys.ContainsKey).ToList();
+        var keys = signatures.Select(s => s.Key).Where(TrustedKeys.ContainsKey).ToList();
         return keys.Count > 0 && keys.All(Retired.ContainsKey);
     }
 
     // DER header of a P-256 SubjectPublicKeyInfo; the 64-byte point follows.
     private static readonly byte[] SpkiPrefix =
-    {
+    [
         0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01,
         0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
-    };
+    ];
 
     // signatures: pairs of key id and base64 DER signature, as found in "dist.signatures". published: when the registry says the version came out.
     public static bool Verify(string package, string version, string integrity, IEnumerable<KeyValuePair<string, string>> signatures, DateTime? published = null)
     {
-        byte[] message = Encoding.UTF8.GetBytes(package + "@" + version + ":" + integrity);
-        foreach (KeyValuePair<string, string> signature in signatures)
+        var message = Encoding.UTF8.GetBytes(package + "@" + version + ":" + integrity);
+        foreach (var signature in signatures)
         {
-            if (!TrustedKeys.TryGetValue(signature.Key, out string? key))
+            if (!TrustedKeys.TryGetValue(signature.Key, out var key))
             {
                 continue;
             }
 
-            if (Retired.TryGetValue(signature.Key, out DateTime retired) && (published == null || published.Value.ToUniversalTime() >= retired))
+            if (Retired.TryGetValue(signature.Key, out var retired) && (published == null || published.Value.ToUniversalTime() >= retired))
             {
                 continue;
             }
@@ -79,7 +79,7 @@ internal static class NpmSignature
             return false;
         }
 
-        byte[]? signature = DerToFixed(derSignature);
+        var signature = DerToFixed(derSignature);
         if (signature == null)
         {
             return false;
@@ -95,7 +95,7 @@ internal static class NpmSignature
             },
         };
 
-        using ECDsa ecdsa = ECDsa.Create();
+        using var ecdsa = ECDsa.Create();
         ecdsa.ImportParameters(parameters);
         return ecdsa.VerifyData(message, signature, HashAlgorithmName.SHA256);
     }
@@ -103,7 +103,7 @@ internal static class NpmSignature
     // DER SEQUENCE { INTEGER r, INTEGER s } -> r || s, 32 bytes each.
     private static byte[]? DerToFixed(byte[] der)
     {
-        int position = 0;
+        var position = 0;
         if (der.Length < 8 || der[position++] != 0x30)
         {
             return null;
@@ -116,7 +116,7 @@ internal static class NpmSignature
         }
 
         var result = new byte[64];
-        for (int part = 0; part < 2; part++)
+        for (var part = 0; part < 2; part++)
         {
             if (position + 2 > der.Length || der[position++] != 0x02)
             {
@@ -129,13 +129,13 @@ internal static class NpmSignature
                 return null;
             }
 
-            int skip = length == 33 ? 1 : 0;
+            var skip = length == 33 ? 1 : 0;
             if (skip == 1 && der[position] != 0)
             {
                 return null;
             }
 
-            int count = length - skip;
+            var count = length - skip;
             Buffer.BlockCopy(der, position + skip, result, (part * 32) + (32 - count), count);
             position += length;
         }

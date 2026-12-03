@@ -22,7 +22,7 @@ internal static class TarReader
     public static Dictionary<string, byte[]> ExtractFiles(byte[] gzippedTar, string root, long maxTotalSize)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        long remaining = maxTotalSize;
+        var remaining = maxTotalSize;
         Read(
             gzippedTar,
             name => name.StartsWith(root, StringComparison.Ordinal) && IsSafeRelativePath(name.Substring(root.Length)),
@@ -43,12 +43,12 @@ internal static class TarReader
     // Rejects names that could leave the target folder once written to disk.
     private static bool IsSafeRelativePath(string path)
     {
-        if (path.Length == 0 || path[0] == '/' || path.IndexOfAny(new[] { '\\', ':' }) >= 0)
+        if (path.Length == 0 || path[0] == '/' || path.IndexOfAny(['\\', ':']) >= 0)
         {
             return false;
         }
 
-        foreach (string segment in path.Split('/'))
+        foreach (var segment in path.Split('/'))
         {
             if (segment.Length == 0 || segment == "." || segment == "..")
             {
@@ -72,12 +72,12 @@ internal static class TarReader
                 break;
             }
 
-            long size = ParseOctal(header, 124, 12);
-            char type = (char)header[156];
-            string name = ReadString(header, 0, 100);
+            var size = ParseOctal(header, 124, 12);
+            var type = (char)header[156];
+            var name = ReadString(header, 0, 100);
             if (ReadString(header, 257, 5) == "ustar")
             {
-                string prefix = ReadString(header, 345, 155);
+                var prefix = ReadString(header, 345, 155);
                 if (prefix.Length > 0)
                 {
                     name = prefix + "/" + name;
@@ -103,7 +103,7 @@ internal static class TarReader
                 continue;
             }
 
-            bool regularFile = type == '0' || type == '\0';
+            var regularFile = type == '0' || type == '\0';
             if (regularFile && wanted(name))
             {
                 take(name, ReadData(gzip, size, maxSize));
@@ -118,19 +118,19 @@ internal static class TarReader
     private static string? ReadPaxPath(byte[] data)
     {
         // Records look like "<length> key=value\n".
-        string text = Encoding.UTF8.GetString(data);
-        int position = 0;
+        var text = Encoding.UTF8.GetString(data);
+        var position = 0;
         while (position < text.Length)
         {
-            int space = text.IndexOf(' ', position);
-            if (space < 0 || !int.TryParse(text.Substring(position, space - position), out int length) || length <= 0)
+            var space = text.IndexOf(' ', position);
+            if (space < 0 || !int.TryParse(text.Substring(position, space - position), out var length) || length <= 0)
             {
                 break;
             }
 
             // Lengths are in bytes; paths are ASCII in practice.
-            int end = Math.Min(text.Length, position + length);
-            string record = text.Substring(space + 1, Math.Max(0, end - space - 1)).TrimEnd('\n');
+            var end = Math.Min(text.Length, position + length);
+            var record = text.Substring(space + 1, Math.Max(0, end - space - 1)).TrimEnd('\n');
             if (record.StartsWith("path=", StringComparison.Ordinal))
             {
                 return record.Substring(5);
@@ -150,10 +150,10 @@ internal static class TarReader
         }
 
         var data = new byte[size];
-        int read = 0;
+        var read = 0;
         while (read < data.Length)
         {
-            int n = stream.Read(data, read, data.Length - read);
+            var n = stream.Read(data, read, data.Length - read);
             if (n <= 0)
             {
                 throw new InvalidDataException("The archive is truncated.");
@@ -173,7 +173,7 @@ internal static class TarReader
         var buffer = new byte[8192];
         while (count > 0)
         {
-            int n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, count));
+            var n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, count));
             if (n <= 0)
             {
                 throw new InvalidDataException("The archive is truncated.");
@@ -185,10 +185,10 @@ internal static class TarReader
 
     private static bool ReadBlock(Stream stream, byte[] block)
     {
-        int read = 0;
+        var read = 0;
         while (read < block.Length)
         {
-            int n = stream.Read(block, read, block.Length - read);
+            var n = stream.Read(block, read, block.Length - read);
             if (n <= 0)
             {
                 if (read == 0)
@@ -207,7 +207,7 @@ internal static class TarReader
 
     private static bool IsEmpty(byte[] block)
     {
-        foreach (byte b in block)
+        foreach (var b in block)
         {
             if (b != 0)
             {
@@ -220,7 +220,7 @@ internal static class TarReader
 
     private static string ReadString(byte[] block, int offset, int length)
     {
-        int end = offset;
+        var end = offset;
         while (end < offset + length && block[end] != 0)
         {
             end++;
@@ -240,7 +240,7 @@ internal static class TarReader
 
         for (; i < end; i++)
         {
-            byte b = block[i];
+            var b = block[i];
             if (b < (byte)'0' || b > (byte)'7')
             {
                 break;

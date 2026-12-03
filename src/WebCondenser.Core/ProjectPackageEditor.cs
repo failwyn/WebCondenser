@@ -26,29 +26,29 @@ public static class ProjectPackageEditor
     // The version the project gives the package: empty when it lists it without one, null when it does not list it.
     public static string? FindReference(string projectFile, string packageId)
     {
-        string file = Path.GetFullPath(projectFile);
-        string? listed = VersionOf(Read(file).Text, "PackageReference", "Include|Update", packageId, "Version");
+        var file = Path.GetFullPath(projectFile);
+        var listed = VersionOf(Read(file).Text, "PackageReference", "Include|Update", packageId, "Version");
         if (listed != null)
         {
             return listed;
         }
 
-        string config = Path.Combine(Path.GetDirectoryName(file)!, ConfigFileName);
+        var config = Path.Combine(Path.GetDirectoryName(file)!, ConfigFileName);
         return File.Exists(config) ? VersionOf(Read(config).Text, "package", "id", packageId, "version") : null;
     }
 
     // Where the package's version goes when the project's versions are kept in one place; null when they are not.
     public static string? FindCentralFile(string projectFile)
     {
-        string file = Path.GetFullPath(projectFile);
+        var file = Path.GetFullPath(projectFile);
         if (CentralOff.IsMatch(Mask(Read(file).Text)))
         {
             return null;
         }
 
-        for (string? folder = Path.GetDirectoryName(file); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+        for (var folder = Path.GetDirectoryName(file); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
         {
-            string central = Path.Combine(folder, CentralFileName);
+            var central = Path.Combine(folder, CentralFileName);
             if (File.Exists(central))
             {
                 return CentralOff.IsMatch(Mask(Read(central).Text)) ? null : central;
@@ -60,11 +60,11 @@ public static class ProjectPackageEditor
 
     public static ProjectFileEdit AddReference(string projectFile, string packageId, string version)
     {
-        string file = Path.GetFullPath(projectFile);
+        var file = Path.GetFullPath(projectFile);
         var diagnostics = new List<Diagnostic>();
         try
         {
-            Source project = Read(file);
+            var project = Read(file);
             if (!project.IsUtf8 || !IsXml(project.Text) || !SdkStyle.IsMatch(Mask(project.Text)))
             {
                 diagnostics.Add(Error(file, $"{Path.GetFileName(file)} is not an SDK-style project file, so the package cannot be written into it."));
@@ -77,11 +77,11 @@ public static class ProjectPackageEditor
                 return new ProjectFileEdit(file, false, diagnostics);
             }
 
-            string? central = FindCentralFile(file);
-            string reference = central == null
+            var central = FindCentralFile(file);
+            var reference = central == null
                 ? $"<PackageReference Include=\"{packageId}\" Version=\"{version}\" PrivateAssets=\"all\" />"
                 : $"<PackageReference Include=\"{packageId}\" PrivateAssets=\"all\" />";
-            string changed = Insert(project.Text, "PackageReference", reference);
+            var changed = Insert(project.Text, "PackageReference", reference);
             if (!IsXml(changed))
             {
                 diagnostics.Add(Error(file, $"{Path.GetFileName(file)} could not be changed safely; add the {packageId} package through NuGet."));
@@ -105,13 +105,13 @@ public static class ProjectPackageEditor
 
     private static bool AddCentralVersion(string central, string packageId, string version, List<Diagnostic> diagnostics)
     {
-        Source versions = Read(central);
+        var versions = Read(central);
         if (VersionOf(versions.Text, "PackageVersion", "Include|Update", packageId, "Version") != null)
         {
             return true;
         }
 
-        string changed = versions.IsUtf8 && IsXml(versions.Text)
+        var changed = versions.IsUtf8 && IsXml(versions.Text)
             ? Insert(versions.Text, "PackageVersion", $"<PackageVersion Include=\"{packageId}\" Version=\"{version}\" />")
             : string.Empty;
         if (!IsXml(changed))
@@ -127,13 +127,13 @@ public static class ProjectPackageEditor
     // Puts the line after the last element of its kind in an unconditional item group, or in a new group at the end.
     private static string Insert(string text, string element, string line)
     {
-        string masked = Mask(text);
-        string newline = text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
+        var masked = Mask(text);
+        var newline = text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
         var start = new Regex("<" + element + @"\b", RegexOptions.CultureInvariant);
 
         foreach (Match group in PlainItemGroup.Matches(masked))
         {
-            int groupEnd = masked.IndexOf("</ItemGroup>", group.Index, StringComparison.Ordinal);
+            var groupEnd = masked.IndexOf("</ItemGroup>", group.Index, StringComparison.Ordinal);
             if (groupEnd < 0)
             {
                 break;
@@ -155,38 +155,38 @@ public static class ProjectPackageEditor
                 continue;
             }
 
-            int end = EndOfElement(masked, last.Index, element);
-            int lineStart = masked.LastIndexOf('\n', last.Index) + 1;
-            string indent = masked.Substring(lineStart, last.Index - lineStart);
-            int lineEnd = masked.IndexOf('\n', end);
+            var end = EndOfElement(masked, last.Index, element);
+            var lineStart = masked.LastIndexOf('\n', last.Index) + 1;
+            var indent = masked.Substring(lineStart, last.Index - lineStart);
+            var lineEnd = masked.IndexOf('\n', end);
             return indent.Trim().Length > 0 || lineEnd < 0 || lineEnd > groupEnd
                 ? text.Insert(end, line)
                 : text.Insert(lineEnd + 1, indent + line + newline);
         }
 
-        int close = masked.LastIndexOf("</Project>", StringComparison.Ordinal);
+        var close = masked.LastIndexOf("</Project>", StringComparison.Ordinal);
         if (close < 0)
         {
             return string.Empty;
         }
 
-        int before = close;
+        var before = close;
         while (before > 0 && char.IsWhiteSpace(text[before - 1]))
         {
             before--;
         }
 
-        Match indented = Indented.Match(masked);
-        string step = indented.Success ? indented.Groups[1].Value : "  ";
-        string trailing = text.Substring(before, close - before);
-        bool spaced = trailing.IndexOf('\n') != trailing.LastIndexOf('\n');
-        string block = step + "<ItemGroup>" + newline + step + step + line + newline + step + "</ItemGroup>";
+        var indented = Indented.Match(masked);
+        var step = indented.Success ? indented.Groups[1].Value : "  ";
+        var trailing = text.Substring(before, close - before);
+        var spaced = trailing.IndexOf('\n') != trailing.LastIndexOf('\n');
+        var block = step + "<ItemGroup>" + newline + step + step + line + newline + step + "</ItemGroup>";
         return text.Substring(0, before) + newline + (spaced ? newline : string.Empty) + block + (trailing.Length == 0 ? newline : trailing) + text.Substring(close);
     }
 
     private static int EndOfElement(string masked, int start, string element)
     {
-        int tagEnd = masked.IndexOf('>', start);
+        var tagEnd = masked.IndexOf('>', start);
         if (tagEnd < 0)
         {
             return masked.Length;
@@ -197,14 +197,14 @@ public static class ProjectPackageEditor
             return tagEnd + 1;
         }
 
-        string closing = "</" + element + ">";
-        int close = masked.IndexOf(closing, tagEnd, StringComparison.Ordinal);
+        var closing = "</" + element + ">";
+        var close = masked.IndexOf(closing, tagEnd, StringComparison.Ordinal);
         return close < 0 ? tagEnd + 1 : close + closing.Length;
     }
 
     private static string? VersionOf(string text, string element, string nameAttributes, string id, string versionAttribute)
     {
-        string masked = Mask(text);
+        var masked = Mask(text);
         var named = new Regex(@"\b(?:" + nameAttributes + @")\s*=\s*""" + Regex.Escape(id) + @"""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var version = new Regex(@"\b" + versionAttribute + @"\s*=\s*""([^""]*)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         foreach (Match tag in Regex.Matches(masked, "<" + element + @"\b[^>]*>", RegexOptions.CultureInvariant))
@@ -214,15 +214,15 @@ public static class ProjectPackageEditor
                 continue;
             }
 
-            Match attribute = version.Match(tag.Value);
+            var attribute = version.Match(tag.Value);
             if (attribute.Success)
             {
                 return attribute.Groups[1].Value;
             }
 
             // The version can be a child element instead.
-            int end = EndOfElement(masked, tag.Index, element);
-            Match child = Regex.Match(masked.Substring(tag.Index, end - tag.Index), @"<Version>\s*([^<]*?)\s*</Version>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var end = EndOfElement(masked, tag.Index, element);
+            var child = Regex.Match(masked.Substring(tag.Index, end - tag.Index), @"<Version>\s*([^<]*?)\s*</Version>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             return child.Success ? child.Groups[1].Value : string.Empty;
         }
 
@@ -255,10 +255,10 @@ public static class ProjectPackageEditor
 
     private static Source Read(string file)
     {
-        byte[] bytes = File.ReadAllBytes(file);
-        bool bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        bool wide = bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF));
-        string text = bom ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3) : Encoding.UTF8.GetString(bytes);
+        var bytes = File.ReadAllBytes(file);
+        var bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+        var wide = bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF));
+        var text = bom ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3) : Encoding.UTF8.GetString(bytes);
         return new Source(text, bom, !wide);
     }
 

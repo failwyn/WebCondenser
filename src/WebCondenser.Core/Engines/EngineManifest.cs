@@ -36,8 +36,8 @@ internal sealed class EngineRelease
 // Engine releases with known hashes; downloads are checked against these.
 internal sealed class EngineManifest
 {
-    public static readonly EngineManifest Default = new EngineManifest(new[]
-    {
+    public static readonly EngineManifest Default = new EngineManifest(
+    [
         new EngineRelease(EngineKind.Esbuild, "0.28.2", "win-x64", "@esbuild/win32-x64",
             "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==",
             "esbuild.exe=c7bee37877d0aa6a046e52783fa0a2cf1a9ce5579d68bb3083bda99d4bff18ef"),
@@ -66,7 +66,7 @@ internal sealed class EngineManifest
         new EngineRelease(EngineKind.LightningCss, "1.33.0", "win-arm64", "lightningcss-cli-win32-arm64-msvc",
             "sha512-iwQ+8rHQy3ewC4c43Ik3UZ8TCC/rjShP3r/8TOPw4fT8wQmW7dS3BNNHPK+LWz9qNrObATJ4MZEEZVRneckOBw==",
             "lightningcss.exe=9fac85064fd278747fd2be09853c78db334f494d474a5f39ea573475f29cab10"),
-    });
+    ]);
 
     // Exact versions only; the value ends up in paths and URLs.
     private static readonly Regex VersionPattern = new Regex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?\z", RegexOptions.CultureInvariant);
@@ -97,11 +97,11 @@ internal sealed class EngineManifest
 
         public int Compare(string? x, string? y)
         {
-            string[] a = Split(x ?? string.Empty, out string preA);
-            string[] b = Split(y ?? string.Empty, out string preB);
-            for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+            var a = Split(x ?? string.Empty, out var preA);
+            var b = Split(y ?? string.Empty, out var preB);
+            for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
             {
-                int order = CompareNumbers(i < a.Length ? a[i] : "0", i < b.Length ? b[i] : "0");
+                var order = CompareNumbers(i < a.Length ? a[i] : "0", i < b.Length ? b[i] : "0");
                 if (order != 0)
                 {
                     return order;
@@ -118,7 +118,7 @@ internal sealed class EngineManifest
 
         private static string[] Split(string version, out string preRelease)
         {
-            int dash = version.IndexOf('-');
+            var dash = version.IndexOf('-');
             preRelease = dash < 0 ? string.Empty : version.Substring(dash + 1);
             return (dash < 0 ? version : version.Substring(0, dash)).Split('.');
         }

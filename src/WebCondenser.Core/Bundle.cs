@@ -99,7 +99,7 @@ public sealed class Bundle
             return file;
         }
 
-        string extension = Path.GetExtension(file);
+        var extension = Path.GetExtension(file);
         return file.Substring(0, file.Length - extension.Length) + ".min" + extension;
     }
 }

@@ -126,17 +126,17 @@ public sealed class EngineResolverOptions
     {
         string? Value(string name)
         {
-            string? value = variable(name);
+            var value = variable(name);
             return string.IsNullOrWhiteSpace(value) ? null : value!.Trim();
         }
 
         bool IsOn(string name)
         {
-            string? value = Value(name);
+            var value = Value(name);
             return value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
         }
 
-        Diagnostic? problem = user?.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        var problem = user?.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
         var options = new EngineResolverOptions
         {
             CacheDirectory = Value(CacheVariable) ?? (user?.CacheDirectory == null ? null : Environment.ExpandEnvironmentVariables(user.CacheDirectory)),

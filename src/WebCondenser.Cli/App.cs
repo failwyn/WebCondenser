@@ -43,8 +43,8 @@ internal sealed class App
     {
         get
         {
-            string version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
-            int build = version.IndexOf('+');
+            var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+            var build = version.IndexOf('+');
             return build < 0 ? version : version.Substring(0, build);
         }
     }
@@ -53,7 +53,7 @@ internal sealed class App
     {
         try
         {
-            CommandLine command = CommandLine.Parse(args);
+            var command = CommandLine.Parse(args);
             if (command.Has("version"))
             {
                 _out.WriteLine(Version);
@@ -95,10 +95,10 @@ internal sealed class App
             "force", "target", "engine-warnings", "quiet", "verbose", "esbuild-version", "sass-version", "lightningcss-version",
             "esbuild-path", "sass-path", "lightningcss-path", "engine-cache", "mirror", "offline", "allow-unlisted-engines");
 
-        string path = TargetPath(command);
-        string directory = ProjectDirectory(path);
-        bool quiet = command.Has("quiet");
-        bool verbose = command.Has("verbose");
+        var path = TargetPath(command);
+        var directory = ProjectDirectory(path);
+        var quiet = command.Has("quiet");
+        var verbose = command.Has("verbose");
         if (command.Get("target") is string target && !ProjectSettings.IsValidTarget(target))
         {
             throw new UsageException($"'{target}' is not a target; use for example es2020 or chrome100,firefox100.");
@@ -106,7 +106,7 @@ internal sealed class App
 
         if (Directory.Exists(path) && !ProjectProcessor.HasConfig(path))
         {
-            IReadOnlyList<string> names = ProjectProcessor.ConfigFileNames;
+            var names = ProjectProcessor.ConfigFileNames;
             Print(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigNotFound, $"There is no {string.Join(", ", names.Take(names.Count - 1))} or {names[names.Count - 1]} in '{path}'."));
             return Failed;
         }
@@ -120,7 +120,7 @@ internal sealed class App
             Engines = EngineOptions(command, quiet),
         };
 
-        foreach (EngineKind kind in AllEngines)
+        foreach (var kind in AllEngines)
         {
             if (command.Get(VersionOption(kind)) is string version)
             {
@@ -129,7 +129,7 @@ internal sealed class App
         }
 
         var host = new BuildHost(this, directory, quiet, verbose);
-        ProjectResult? result = await ProjectBuild.RunAsync(path, host, options, cancellationToken).ConfigureAwait(false);
+        var result = await ProjectBuild.RunAsync(path, host, options, cancellationToken).ConfigureAwait(false);
         if (result == null)
         {
             return Failed;
@@ -137,8 +137,8 @@ internal sealed class App
 
         if (!quiet)
         {
-            int written = host.Written;
-            List<Diagnostic> all = result.AllDiagnostics.ToList();
+            var written = host.Written;
+            var all = result.AllDiagnostics.ToList();
             _out.WriteLine(
                 $"{Count(result.Compiled.Count, "stylesheet")}, {Count(result.Bundles.Count, "bundle")}: {Count(written, "file")} written, " +
                 $"{Count(all.Count(d => d.Severity == DiagnosticSeverity.Warning), "warning")}, {Count(all.Count(d => d.Severity == DiagnosticSeverity.Error), "error")} " +
@@ -151,13 +151,13 @@ internal sealed class App
     private int Clean(CommandLine command)
     {
         command.Allow("quiet");
-        string path = TargetPath(command);
-        string directory = ProjectDirectory(path);
+        var path = TargetPath(command);
+        var directory = ProjectDirectory(path);
 
-        CleanResult result = ProjectProcessor.Clean(path);
+        var result = ProjectProcessor.Clean(path);
         if (!command.Has("quiet"))
         {
-            foreach (string file in result.DeletedFiles)
+            foreach (var file in result.DeletedFiles)
             {
                 _out.WriteLine("  deleted     " + Relative(directory, file));
             }
@@ -182,7 +182,7 @@ internal sealed class App
             throw new UsageException("'--no-bundles' and '--no-compile' together leave nothing to import.");
         }
 
-        string directory = ProjectDirectory(TargetPath(command));
+        var directory = ProjectDirectory(TargetPath(command));
         var options = new ImportOptions
         {
             Bundles = !command.Has("no-bundles"),
@@ -190,13 +190,13 @@ internal sealed class App
             OldFiles = command.Has("keep") ? ImportedFileAction.Keep : command.Has("delete") ? ImportedFileAction.Delete : ImportedFileAction.Backup,
         };
 
-        ImportResult result = ProjectImport.Import(directory, options);
+        var result = ProjectImport.Import(directory, options);
         Print(result.Diagnostics);
         if (!command.Has("quiet"))
         {
             if (result.Changed)
             {
-                string after = options.OldFiles == ImportedFileAction.Keep ? "The old files were kept and are ignored from now on."
+                var after = options.OldFiles == ImportedFileAction.Keep ? "The old files were kept and are ignored from now on."
                     : options.OldFiles == ImportedFileAction.Delete ? "The old files were deleted."
                     : "The old files were renamed to .bak.";
                 _out.WriteLine($"Imported {string.Join(", ", result.ImportedFiles.Select(Path.GetFileName))} into {Path.GetFileName(result.TargetFile)}. {after}");
@@ -213,7 +213,7 @@ internal sealed class App
     private int Init(CommandLine command)
     {
         command.Allow("quiet");
-        ProjectFileEdit result = ProjectConfigEditor.Create(ProjectDirectory(TargetPath(command)));
+        var result = ProjectConfigEditor.Create(ProjectDirectory(TargetPath(command)));
         Print(result.Diagnostics);
         if (result.Changed && !command.Has("quiet"))
         {
@@ -226,10 +226,10 @@ internal sealed class App
     private async Task<int> ShowEnginesAsync(CommandLine command, CancellationToken cancellationToken)
     {
         command.Allow("esbuild-version", "sass-version", "lightningcss-version", "esbuild-path", "sass-path", "lightningcss-path", "engine-cache");
-        string path = TargetPath(command);
-        string directory = ProjectDirectory(path);
+        var path = TargetPath(command);
+        var directory = ProjectDirectory(path);
 
-        ProjectSettings settings = ProjectSettings.Load(directory);
+        var settings = ProjectSettings.Load(directory);
         Print(settings.Diagnostics);
         if (settings.HasErrors)
         {
@@ -237,20 +237,20 @@ internal sealed class App
         }
 
         // Only reports; nothing is downloaded.
-        EngineResolverOptions options = EngineOptions(command, quiet: true);
+        var options = EngineOptions(command, quiet: true);
         options.AllowDownload = false;
         var resolver = new EngineResolver(options);
-        IReadOnlyCollection<EngineKind> required = ProjectProcessor.RequiredEngines(path);
+        var required = ProjectProcessor.RequiredEngines(path);
 
         // Lightning CSS is listed only for a project that uses it, or when asked about.
-        bool prefixes = required.Contains(EngineKind.LightningCss) || command.Has("lightningcss-version") || command.Has("lightningcss-path");
-        bool failed = false;
-        foreach (EngineKind kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
+        var prefixes = required.Contains(EngineKind.LightningCss) || command.Has("lightningcss-version") || command.Has("lightningcss-path");
+        var failed = false;
+        foreach (var kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
         {
-            string note = required.Contains(kind) ? string.Empty : "  (not used by this project)";
+            var note = required.Contains(kind) ? string.Empty : "  (not used by this project)";
             try
             {
-                EngineLocation engine = await resolver.ResolveAsync(kind, directory, command.Get(VersionOption(kind)), cancellationToken).ConfigureAwait(false);
+                var engine = await resolver.ResolveAsync(kind, directory, command.Get(VersionOption(kind)), cancellationToken).ConfigureAwait(false);
                 _out.WriteLine($"{Name(kind),-12} {engine.Version ?? "-",-10} {Describe(engine.Source),-12} {engine.Path}{note}");
             }
             catch (EngineResolutionException ex) when (!ex.NotPresent)
@@ -260,7 +260,7 @@ internal sealed class App
             }
             catch (EngineResolutionException)
             {
-                string version = command.Get(VersionOption(kind)) ?? settings.GetEngineVersion(kind) ?? EngineResolver.DefaultVersion(kind);
+                var version = command.Get(VersionOption(kind)) ?? settings.GetEngineVersion(kind) ?? EngineResolver.DefaultVersion(kind);
                 _out.WriteLine($"{Name(kind),-12} {version,-10} {"not present",-12} downloaded when first needed{note}");
             }
         }
@@ -272,31 +272,31 @@ internal sealed class App
     private async Task<int> SeedEnginesAsync(CommandLine command, CancellationToken cancellationToken)
     {
         command.Allow("esbuild-version", "sass-version", "lightningcss-version", "engine-cache", "mirror", "arch", "tools", "allow-unlisted-engines", "quiet");
-        string directory = ProjectDirectory(TargetPath(command));
-        bool quiet = command.Has("quiet");
+        var directory = ProjectDirectory(TargetPath(command));
+        var quiet = command.Has("quiet");
 
-        ProjectSettings settings = ProjectSettings.Load(directory);
+        var settings = ProjectSettings.Load(directory);
         Print(settings.Diagnostics);
         if (settings.HasErrors)
         {
             return Failed;
         }
 
-        string[] platforms = Platforms(command.Get("arch"));
-        string? tools = command.Get("tools") is string folder ? Path.GetFullPath(folder, CurrentDirectory) : null;
+        var platforms = Platforms(command.Get("arch"));
+        var tools = command.Get("tools") is string folder ? Path.GetFullPath(folder, CurrentDirectory) : null;
         var resolver = new EngineResolver(EngineOptions(command, quiet));
-        bool failed = false;
+        var failed = false;
 
         // Lightning CSS is only fetched for a project that uses it, or when its version is given.
-        bool prefixes = command.Has("lightningcss-version") || ProjectProcessor.RequiredEngines(directory).Contains(EngineKind.LightningCss);
-        foreach (EngineKind kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
+        var prefixes = command.Has("lightningcss-version") || ProjectProcessor.RequiredEngines(directory).Contains(EngineKind.LightningCss);
+        foreach (var kind in AllEngines.Where(k => k != EngineKind.LightningCss || prefixes))
         {
-            string version = command.Get(VersionOption(kind)) ?? settings.GetEngineVersion(kind) ?? EngineResolver.DefaultVersion(kind);
-            foreach (string platform in platforms)
+            var version = command.Get(VersionOption(kind)) ?? settings.GetEngineVersion(kind) ?? EngineResolver.DefaultVersion(kind);
+            foreach (var platform in platforms)
             {
                 try
                 {
-                    EngineLocation engine = tools == null
+                    var engine = tools == null
                         ? await resolver.InstallAsync(kind, version, platform, cancellationToken).ConfigureAwait(false)
                         : await resolver.ExportAsync(kind, tools, version, platform, cancellationToken).ConfigureAwait(false);
                     if (!quiet)
@@ -358,9 +358,9 @@ internal sealed class App
     {
         switch (arch?.ToLowerInvariant())
         {
-            case null: return new[] { EngineResolver.CurrentRuntimeIdentifier };
-            case "x64": return new[] { "win-x64" };
-            case "arm64": return new[] { "win-arm64" };
+            case null: return [EngineResolver.CurrentRuntimeIdentifier];
+            case "x64": return ["win-x64"];
+            case "arm64": return ["win-arm64"];
             case "all": return EngineResolver.SupportedRuntimeIdentifiers.ToArray();
             default: throw new UsageException($"'{arch}' is not a platform; use x64, arm64 or all.");
         }
@@ -377,7 +377,7 @@ internal sealed class App
             throw new UsageException($"Only one path can be given; found '{command.Paths[0]}' and '{command.Paths[1]}'.");
         }
 
-        string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(command.Paths.Count == 1 ? command.Paths[0] : ".", CurrentDirectory));
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(command.Paths.Count == 1 ? command.Paths[0] : ".", CurrentDirectory));
         if (!Directory.Exists(path) && !File.Exists(path))
         {
             throw new UsageException($"'{path}' was not found.");
@@ -388,7 +388,7 @@ internal sealed class App
 
     private EngineResolverOptions EngineOptions(CommandLine command, bool quiet)
     {
-        EngineResolverOptions options = _environment();
+        var options = _environment();
         if (command.Get("engine-cache") is string cache)
         {
             options.CacheDirectory = Path.GetFullPath(cache, CurrentDirectory);
@@ -446,8 +446,8 @@ internal sealed class App
 
         _out.WriteLine($"{Name(request.Kind)} {request.Version} is not a version this release has a hash for. Its npm registry signature is valid.");
         _out.Write($"Download it from {request.Url.Host}? [y/N] ");
-        string answer = (_input.ReadLine() ?? string.Empty).Trim();
-        bool yes = answer.Equals("y", StringComparison.OrdinalIgnoreCase) || answer.Equals("yes", StringComparison.OrdinalIgnoreCase);
+        var answer = (_input.ReadLine() ?? string.Empty).Trim();
+        var yes = answer.Equals("y", StringComparison.OrdinalIgnoreCase) || answer.Equals("yes", StringComparison.OrdinalIgnoreCase);
         _downloadDeclined = !yes;
         return Task.FromResult(yes);
     }
@@ -488,7 +488,7 @@ internal sealed class App
 
         public void Report(Diagnostic diagnostic)
         {
-            bool engine = diagnostic.Code == DiagnosticCodes.EngineMissing || diagnostic.Code == DiagnosticCodes.EngineChanged;
+            var engine = diagnostic.Code == DiagnosticCodes.EngineMissing || diagnostic.Code == DiagnosticCodes.EngineChanged;
             _app.Print(engine && _app.EngineHint.Length > 0
                 ? new Diagnostic(diagnostic.Severity, diagnostic.Code, diagnostic.Message + _app.EngineHint, diagnostic.File)
                 : diagnostic);
@@ -527,7 +527,7 @@ internal sealed class App
             _out.WriteLine($"  {state,-11} {output}");
             if (verbose)
             {
-                foreach (string file in written)
+                foreach (var file in written)
                 {
                     _out.WriteLine("              wrote " + Relative(directory, file));
                 }
@@ -539,7 +539,7 @@ internal sealed class App
 
     private void Print(IEnumerable<Diagnostic> diagnostics)
     {
-        foreach (Diagnostic diagnostic in diagnostics)
+        foreach (var diagnostic in diagnostics)
         {
             Print(diagnostic);
         }
@@ -548,7 +548,7 @@ internal sealed class App
     // A message without a file names the tool as its origin, as compilers do.
     private void Print(Diagnostic diagnostic)
     {
-        string line = string.IsNullOrEmpty(diagnostic.File) ? "webcondenser : " + diagnostic : diagnostic.ToString();
+        var line = string.IsNullOrEmpty(diagnostic.File) ? "webcondenser : " + diagnostic : diagnostic.ToString();
         if (diagnostic.Severity == DiagnosticSeverity.Info)
         {
             _out.WriteLine(line);

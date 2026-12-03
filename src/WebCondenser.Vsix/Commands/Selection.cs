@@ -14,7 +14,7 @@ internal static class Selection
     // A config file when one is selected; otherwise the nearest folder above the selection that has one. Null when there is none.
     public static async Task<string?> GetTargetAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        string? path = await GetPathAsync(context, cancellationToken).ConfigureAwait(false);
+        var path = await GetPathAsync(context, cancellationToken).ConfigureAwait(false);
         if (path == null)
         {
             return null;
@@ -25,7 +25,7 @@ internal static class Selection
             return path;
         }
 
-        string? directory = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
+        var directory = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
         while (!string.IsNullOrEmpty(directory))
         {
             if (ProjectProcessor.HasConfig(directory))
@@ -59,10 +59,10 @@ internal static class Selection
     public static string? ProjectOf(string path, IReadOnlyList<string> projectDirectories)
     {
         string? best = null;
-        foreach (string candidate in projectDirectories)
+        foreach (var candidate in projectDirectories)
         {
-            string directory = candidate.TrimEnd(Path.DirectorySeparatorChar);
-            bool holds = path.Equals(directory, StringComparison.OrdinalIgnoreCase)
+            var directory = candidate.TrimEnd(Path.DirectorySeparatorChar);
+            var holds = path.Equals(directory, StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
             if (holds && (best == null || directory.Length > best.TrimEnd(Path.DirectorySeparatorChar).Length))
             {
@@ -77,14 +77,14 @@ internal static class Selection
     private static string OnDisk(string path)
     {
         path = Path.TrimEndingDirectorySeparator(path);
-        string? parent = Path.GetDirectoryName(path);
+        var parent = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(parent))
         {
             return path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) + path.Substring(1) : path;
         }
 
         parent = OnDisk(parent);
-        string name = Path.GetFileName(path);
+        var name = Path.GetFileName(path);
         try
         {
             return Directory.EnumerateFileSystemEntries(parent, name).FirstOrDefault() ?? Path.Combine(parent, name);

@@ -40,24 +40,24 @@ public class CompileProcessorTests
 
     private static bool HasByteOrderMark(string file)
     {
-        byte[] bytes = File.ReadAllBytes(file);
+        var bytes = File.ReadAllBytes(file);
         return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
     }
 
     private static string EmbeddedMap(string css)
     {
-        int start = css.LastIndexOf(MapPrefix, StringComparison.Ordinal);
+        var start = css.LastIndexOf(MapPrefix, StringComparison.Ordinal);
         Assert.IsTrue(start >= 0, "no embedded source map");
-        string encoded = css.Substring(start + MapPrefix.Length);
+        var encoded = css.Substring(start + MapPrefix.Length);
         return Uri.UnescapeDataString(encoded.Substring(0, encoded.LastIndexOf(" */", StringComparison.Ordinal)));
     }
 
     [TestMethod]
     public void A_stylesheet_is_compiled_with_its_partials()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css"));
+        var result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css"));
 
         AssertNoProblems(result);
         Assert.AreEqual(".a {\n  color: #336699;\n  background: url(\"img/a.png\");\n}\n", temp.Read("scss/site.css"));
@@ -69,7 +69,7 @@ public class CompileProcessorTests
     [TestMethod]
     public void The_byte_order_mark_can_be_turned_off()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
         NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", utf8Identifier: false));
 
@@ -79,7 +79,7 @@ public class CompileProcessorTests
     [TestMethod]
     public void Urls_are_repointed_when_the_output_is_in_another_folder()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
         NewProcessor().Process(NewEntry(temp, "scss/site.scss", "wwwroot/css/site.css"));
         NewProcessor().Process(NewEntry(temp, "scss/site.scss", "wwwroot/css/kept.css", new Dictionary<string, object?> { ["relativeUrls"] = false }));
@@ -91,15 +91,15 @@ public class CompileProcessorTests
     [TestMethod]
     public void A_source_map_is_embedded_with_relative_paths_and_the_sources()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var options = new Dictionary<string, object?> { ["sourceMap"] = true, ["relativeUrls"] = false };
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "wwwroot/css/site.css", options));
+        var result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "wwwroot/css/site.css", options));
 
         AssertNoProblems(result);
-        string css = temp.Read("wwwroot/css/site.css");
+        var css = temp.Read("wwwroot/css/site.css");
         StringAssert.EndsWith(css, " */");
-        string map = EmbeddedMap(css);
+        var map = EmbeddedMap(css);
         StringAssert.Contains(map, "\"sources\":[\"../../scss/site.scss\",\"../../scss/parts/_colors.scss\"]");
         StringAssert.Contains(map, "\"file\":\"site.css\"");
         StringAssert.Contains(map, "\"sourcesContent\":[");
@@ -111,12 +111,12 @@ public class CompileProcessorTests
     [TestMethod]
     public void Sources_can_be_left_out_of_the_map()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var options = new Dictionary<string, object?> { ["sourceMap"] = true, ["embedSources"] = false, ["sourceMapUrls"] = "absolute" };
 
         NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", options));
 
-        string map = EmbeddedMap(temp.Read("scss/site.css"));
+        var map = EmbeddedMap(temp.Read("scss/site.css"));
         Assert.DoesNotContain("sourcesContent", map);
         StringAssert.Contains(map, "file:///");
     }
@@ -124,17 +124,17 @@ public class CompileProcessorTests
     [TestMethod]
     public void An_error_names_the_partial_and_keeps_the_last_good_output()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var options = new Dictionary<string, object?> { ["sourceMap"] = true };
-        CompileEntry entry = NewEntry(temp, "scss/site.scss", "scss/site.css", options);
+        var entry = NewEntry(temp, "scss/site.scss", "scss/site.css", options);
         AssertNoProblems(NewProcessor().Process(entry));
-        string before = temp.Read("scss/site.css");
+        var before = temp.Read("scss/site.css");
 
-        string partial = temp.Write("scss/parts/_colors.scss", "$brand: 1px + 1em;\n");
-        CompileResult result = NewProcessor(force: true).Process(entry);
+        var partial = temp.Write("scss/parts/_colors.scss", "$brand: 1px + 1em;\n");
+        var result = NewProcessor(force: true).Process(entry);
 
         Assert.IsFalse(result.Success);
-        Diagnostic error = result.Diagnostics.Single();
+        var error = result.Diagnostics.Single();
         Assert.AreEqual(DiagnosticCodes.EngineError, error.Code);
         Assert.AreEqual(partial, error.File);
         Assert.AreEqual(1, error.Line);
@@ -147,10 +147,10 @@ public class CompileProcessorTests
     [TestMethod]
     public void A_minified_copy_is_written_when_the_entry_asks_for_it()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var minify = new Dictionary<string, object?> { ["enabled"] = true, ["gzip"] = true };
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", minify: minify));
+        var result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", minify: minify));
 
         AssertNoProblems(result);
         Assert.AreEqual(".a{color:#369;background:url(img/a.png)}", temp.Read("scss/site.min.css"));
@@ -164,19 +164,19 @@ public class CompileProcessorTests
     [TestMethod]
     public void Nothing_is_recompiled_until_a_dependency_changes()
     {
-        using TempDir temp = NewProject();
-        DateTime past = DateTime.UtcNow.AddMinutes(-10);
+        using var temp = NewProject();
+        var past = DateTime.UtcNow.AddMinutes(-10);
         File.SetLastWriteTimeUtc(temp.File("scss/site.scss"), past);
         File.SetLastWriteTimeUtc(temp.File("scss/parts/_colors.scss"), past);
-        CompileEntry entry = NewEntry(temp, "scss/site.scss", "scss/site.css");
+        var entry = NewEntry(temp, "scss/site.scss", "scss/site.css");
 
-        CompileResult first = NewProcessor().Process(entry);
-        CompileResult second = NewProcessor().Process(entry);
+        var first = NewProcessor().Process(entry);
+        var second = NewProcessor().Process(entry);
 
         File.SetLastWriteTimeUtc(temp.File("scss/site.css"), DateTime.UtcNow.AddMinutes(-5));
         temp.Write("scss/parts/_colors.scss", "$brand: #112233;\n");
-        CompileResult afterEdit = NewProcessor().Process(entry);
-        CompileResult forced = NewProcessor(force: true).Process(entry);
+        var afterEdit = NewProcessor().Process(entry);
+        var forced = NewProcessor(force: true).Process(entry);
 
         Assert.IsFalse(first.UpToDate);
         Assert.IsTrue(second.UpToDate);
@@ -191,7 +191,7 @@ public class CompileProcessorTests
     [TestMethod]
     public void Compressed_style_is_supported()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
         NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", new Dictionary<string, object?> { ["style"] = "compressed" }));
 
@@ -205,7 +205,7 @@ public class CompileProcessorTests
         temp.Write("scss/site.scss", "@use 'tokens';\n.a { width: tokens.$w; }\n");
         temp.Write("vendor/lib/_tokens.scss", "$w: 10px;\n");
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", new Dictionary<string, object?> { ["loadPaths"] = "vendor/lib" }));
+        var result = NewProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css", new Dictionary<string, object?> { ["loadPaths"] = "vendor/lib" }));
 
         AssertNoProblems(result);
         StringAssert.Contains(temp.Read("scss/site.css"), "width: 10px;");
@@ -217,7 +217,7 @@ public class CompileProcessorTests
         using var temp = new TempDir();
         temp.Write("less/site.less", ".a { color: red }");
 
-        CompileResult result = NewProcessor().Process(NewEntry(temp, "less/site.less", "less/site.css"));
+        var result = NewProcessor().Process(NewEntry(temp, "less/site.less", "less/site.css"));
 
         Assert.IsTrue(result.Success);
         Assert.AreEqual(DiagnosticCodes.CompilerNotSupported, result.Diagnostics.Single().Code);
@@ -227,10 +227,10 @@ public class CompileProcessorTests
     [TestMethod]
     public void A_missing_input_or_engine_is_an_error()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        CompileResult missing = NewProcessor().Process(NewEntry(temp, "scss/nope.scss", "scss/nope.css"));
-        CompileResult noEngine = new CompileProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css"));
+        var missing = NewProcessor().Process(NewEntry(temp, "scss/nope.scss", "scss/nope.css"));
+        var noEngine = new CompileProcessor().Process(NewEntry(temp, "scss/site.scss", "scss/site.css"));
 
         Assert.AreEqual(DiagnosticCodes.InputNotFound, missing.Diagnostics.Single().Code);
         Assert.AreEqual(DiagnosticSeverity.Error, missing.Diagnostics.Single().Severity);
@@ -240,11 +240,11 @@ public class CompileProcessorTests
     [TestMethod]
     public void Clean_removes_the_outputs_and_keeps_the_source()
     {
-        using TempDir temp = NewProject();
-        CompileEntry entry = NewEntry(temp, "scss/site.scss", "scss/site.css", minify: new Dictionary<string, object?> { ["enabled"] = true });
+        using var temp = NewProject();
+        var entry = NewEntry(temp, "scss/site.scss", "scss/site.css", minify: new Dictionary<string, object?> { ["enabled"] = true });
         AssertNoProblems(NewProcessor().Process(entry));
 
-        IReadOnlyList<string> deleted = CompileProcessor.Clean(entry);
+        var deleted = CompileProcessor.Clean(entry);
 
         Assert.HasCount(2, deleted);
         Assert.IsTrue(temp.Exists("scss/site.scss"));
@@ -255,7 +255,7 @@ public class CompileProcessorTests
     [TestMethod]
     public void A_project_is_compiled_then_bundled_and_the_map_reaches_the_scss()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("js/one.js", "var counter = 0;\n");
         temp.Write("webcondenser.json", @"{
   ""compile"": [
@@ -268,7 +268,7 @@ public class CompileProcessorTests
 }");
         var processor = new ProjectProcessor(new ProjectProcessorOptions { SassPath = TestEngine.SassPath, EsbuildPath = TestEngine.EsbuildPath });
 
-        ProjectResult result = processor.Process(temp.Path);
+        var result = processor.Process(temp.Path);
 
         Assert.IsTrue(result.Success, string.Join(Environment.NewLine, result.AllDiagnostics.Select(d => d.ToString())));
         Assert.IsEmpty(result.AllDiagnostics.ToList());
@@ -278,7 +278,7 @@ public class CompileProcessorTests
         StringAssert.Contains(temp.Read("wwwroot/css/all.min.css.map"), "\"sources\":[\"../../scss/site.scss\",\"../../scss/parts/_colors.scss\"]");
         Assert.AreEqual("var counter=0;", temp.Read("wwwroot/js/all.min.js"));
 
-        ProjectResult again = processor.Process(temp.Path);
+        var again = processor.Process(temp.Path);
         Assert.IsTrue(again.Compiled[0].UpToDate);
         Assert.IsTrue(again.Bundles.All(b => b.UpToDate));
     }
@@ -286,13 +286,13 @@ public class CompileProcessorTests
     [TestMethod]
     public void The_old_config_files_still_drive_a_project()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("compilerconfig.json", @"[ { ""inputFile"": ""scss/site.scss"", ""outputFile"": ""css/site.css"", ""options"": { ""relativeUrls"": false } } ]");
         temp.Write("compilerconfig.json.defaults", @"{ ""compilers"": { ""sass"": { ""style"": ""compressed"" } }, ""minifiers"": { ""css"": { ""enabled"": false } } }");
         temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""css/all.min.css"", ""inputFiles"": [ ""css/site.css"" ] } ]");
         var processor = new ProjectProcessor(new ProjectProcessorOptions { SassPath = TestEngine.SassPath, EsbuildPath = TestEngine.EsbuildPath });
 
-        ProjectResult result = processor.Process(temp.Path);
+        var result = processor.Process(temp.Path);
 
         Assert.IsTrue(result.Success, string.Join(Environment.NewLine, result.AllDiagnostics.Select(d => d.ToString())));
         Assert.AreEqual(".a{color:#369;background:url(\"img/a.png\")}\n", temp.Read("css/site.css"));
@@ -303,7 +303,7 @@ public class CompileProcessorTests
     [TestMethod]
     public void The_real_engine_reports_the_expected_version()
     {
-        string version = new SassRunner(TestEngine.SassPath).GetVersion(default);
+        var version = new SassRunner(TestEngine.SassPath).GetVersion(default);
 
         Assert.AreEqual(EngineResolver.DefaultVersion(EngineKind.Sass), version);
     }

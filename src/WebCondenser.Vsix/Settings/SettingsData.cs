@@ -37,13 +37,13 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         _log = log;
         _files = files ?? new SettingsFiles();
 
-        UserSettings user = _files.LoadUser();
+        var user = _files.LoadUser();
         _mirror = user.MirrorUrl ?? string.Empty;
         _cacheFolder = user.CacheDirectory ?? string.Empty;
         _offline = user.Offline;
         UserNote = DescribeUserSettings(user);
 
-        foreach (string directory in directories)
+        foreach (var directory in directories)
         {
             Projects.Add(Path.GetFileName(directory));
         }
@@ -88,7 +88,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     public string UserNote { get; }
 
     [DataMember]
-    public ObservableList<string> Projects { get; } = new ObservableList<string>();
+    public ObservableList<string> Projects { get; } = [];
 
     [DataMember]
     public int SelectedProject
@@ -116,7 +116,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     public EngineChoice LightningCss { get; }
 
     [DataMember]
-    public ObservableList<string> Minifiers { get; } = new ObservableList<string>();
+    public ObservableList<string> Minifiers { get; } = [];
 
     // Position in Minifiers: esbuild first, Lightning CSS second.
     [DataMember]
@@ -166,16 +166,16 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private string? ProjectDirectory => _selectedProject >= 0 && _selectedProject < _directories.Count ? _directories[_selectedProject] : null;
 
-    private IEnumerable<EngineChoice> Engines => new[] { Esbuild, Sass, LightningCss };
+    private IEnumerable<EngineChoice> Engines => [Esbuild, Sass, LightningCss];
 
     // Fills the version lists; a slow or missing package source leaves the versions on this machine.
     public async Task LoadVersionsAsync(bool refresh, TimeSpan timeout, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
-        EngineChoice[] engines = Engines.ToArray();
-        EngineVersionList[] found = await Task.WhenAll(engines.Select(e => _versions.GetAsync(e.Kind, refresh, limit.Token)));
-        for (int i = 0; i < engines.Length; i++)
+        var engines = Engines.ToArray();
+        var found = await Task.WhenAll(engines.Select(e => _versions.GetAsync(e.Kind, refresh, limit.Token)));
+        for (var i = 0; i < engines.Length; i++)
         {
             engines[i].Show(found[i].Versions, found[i].Cached, engines[i].Chosen);
         }
@@ -185,13 +185,13 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private string DescribeUserSettings(UserSettings user)
     {
-        string note = $"Yours alone, for every project: kept in {_files.UserFile}.";
+        var note = $"Yours alone, for every project: kept in {_files.UserFile}.";
         if (user.HasErrors)
         {
             note += " That file could not be read and is replaced when you save.";
         }
 
-        string[] set = new[] { EngineResolverOptions.MirrorVariable, EngineResolverOptions.CacheVariable, EngineResolverOptions.OfflineVariable }
+        var set = new[] { EngineResolverOptions.MirrorVariable, EngineResolverOptions.CacheVariable, EngineResolverOptions.OfflineVariable }
             .Where(name => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name)))
             .ToArray();
         return set.Length == 0 ? note : note + $" Set as environment variables, which win over these: {string.Join(", ", set)}.";
@@ -200,8 +200,8 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     // The project holding the path, or else the first one; -1 when there are none.
     private int IndexOfProject(string? path)
     {
-        string? holder = string.IsNullOrEmpty(path) ? null : Commands.Selection.ProjectOf(path!, _directories);
-        for (int i = 0; holder != null && i < _directories.Count; i++)
+        var holder = string.IsNullOrEmpty(path) ? null : Commands.Selection.ProjectOf(path!, _directories);
+        for (var i = 0; holder != null && i < _directories.Count; i++)
         {
             if (ReferenceEquals(_directories[i], holder))
             {
@@ -214,16 +214,16 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private void LoadProject()
     {
-        string? directory = ProjectDirectory;
+        var directory = ProjectDirectory;
         if (directory == null)
         {
             ProjectNote = "Open a solution to choose the versions and target of a project. Cached versions can still be removed.";
             return;
         }
 
-        ProjectSettings settings = ProjectSettings.Load(directory);
+        var settings = ProjectSettings.Load(directory);
         CanCreate = settings.File == null;
-        ProjectSettingsValues values = ProjectSettingsEditor.Read(settings);
+        var values = ProjectSettingsEditor.Read(settings);
         Select(Esbuild, values.EsbuildVersion);
         Select(Sass, values.SassVersion);
         Select(LightningCss, values.LightningCssVersion);
@@ -231,7 +231,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         _minifierAsWritten = values.CssMinifier;
         CssMinifier = string.Equals(values.CssMinifier, "lightningcss", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
-        string file = Path.Combine(directory, ProjectSettings.FileName);
+        var file = Path.Combine(directory, ProjectSettings.FileName);
         ProjectNote = settings.HasErrors
             ? $"{file} has an error and cannot be changed here: {settings.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message}"
             : settings.File == null
@@ -241,13 +241,13 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     // Shows a project's pin, adding it to the list when it is a version the list does not have.
     private void Select(EngineChoice engine, string? version) =>
-        engine.Show(Array.Empty<string>(), _versions.Cached(engine.Kind), version);
+        engine.Show([], _versions.Cached(engine.Kind), version);
 
     // What to write for the minifier: nothing for the default, unless the file already names it.
     private string? ChosenMinifier()
     {
-        bool written = _minifierAsWritten != null;
-        bool wasLightning = string.Equals(_minifierAsWritten, "lightningcss", StringComparison.OrdinalIgnoreCase);
+        var written = _minifierAsWritten != null;
+        var wasLightning = string.Equals(_minifierAsWritten, "lightningcss", StringComparison.OrdinalIgnoreCase);
         if (CssMinifier == 1)
         {
             return wasLightning ? _minifierAsWritten : "lightningcss";
@@ -259,10 +259,10 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
     // Takes the selected version of one engine out of the user's cache.
     private Task RemoveAsync(EngineChoice engine)
     {
-        string version = engine.Chosen ?? engine.Default;
+        var version = engine.Chosen ?? engine.Default;
         try
         {
-            long freed = _versions.Remove(engine.Kind, version);
+            var freed = _versions.Remove(engine.Kind, version);
             _log.Write($"{engine.Name} {version} removed from the engine cache");
             Status = $"Removed {engine.Name} {version} from your engine cache ({(freed / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} MB freed). It is downloaded again when a project needs it."
                 + (_versions.WorksOffline ? " Work offline is on, so that will fail until it is turned off." : string.Empty);
@@ -278,14 +278,14 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private Task CreateAsync()
     {
-        string? directory = ProjectDirectory;
+        var directory = ProjectDirectory;
         if (directory == null)
         {
             return Task.CompletedTask;
         }
 
-        ProjectFileEdit edit = ProjectConfigEditor.Create(directory);
-        string name = Path.GetFileName(directory);
+        var edit = ProjectConfigEditor.Create(directory);
+        var name = Path.GetFileName(directory);
         if (edit.Changed)
         {
             _log.Write($"[{name}] created {ProjectSettings.FileName}");
@@ -300,7 +300,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
 
     private Task SaveAsync()
     {
-        string? problem = _files.SaveUser(Mirror, CacheFolder, Offline);
+        var problem = _files.SaveUser(Mirror, CacheFolder, Offline);
         if (problem != null)
         {
             Status = "Not saved: " + problem;
@@ -308,20 +308,20 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
         }
 
         // The cache folder may have just changed.
-        foreach (EngineChoice engine in Engines)
+        foreach (var engine in Engines)
         {
             engine.Mark(_versions.Cached(engine.Kind));
         }
 
-        string? directory = ProjectDirectory;
+        var directory = ProjectDirectory;
         if (directory == null)
         {
             Status = "Saved.";
             return Task.CompletedTask;
         }
 
-        string? minifier = ChosenMinifier();
-        ProjectFileEdit edit = ProjectSettingsEditor.Save(
+        var minifier = ChosenMinifier();
+        var edit = ProjectSettingsEditor.Save(
             directory,
             new ProjectSettingsValues
             {
@@ -331,7 +331,7 @@ internal sealed class SettingsData : NotifyPropertyChangedObject
                 Target = Target,
                 CssMinifier = minifier,
             });
-        Diagnostic? error = edit.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        var error = edit.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
         if (error != null)
         {
             Status = "Your own settings were saved; the project's were not: " + error.Message;

@@ -15,7 +15,7 @@ internal sealed class Glob
         var sb = new StringBuilder("^");
         Append(sb, pattern.Replace('\\', '/'), atSegmentStart: true);
         sb.Append('$');
-        RegexOptions options = RegexOptions.CultureInvariant;
+        var options = RegexOptions.CultureInvariant;
         if (PathUtil.IsWindows)
         {
             options |= RegexOptions.IgnoreCase;
@@ -42,10 +42,10 @@ internal sealed class Glob
     private static void Append(StringBuilder sb, string p, bool atSegmentStart)
     {
         const string NoDot = @"(?!\.)";
-        int i = 0;
+        var i = 0;
         while (i < p.Length)
         {
-            char c = p[i];
+            var c = p[i];
             switch (c)
             {
                 case '/':
@@ -55,7 +55,7 @@ internal sealed class Glob
                     continue;
 
                 case '*':
-                    bool globstar = i + 1 < p.Length && p[i + 1] == '*' && atSegmentStart &&
+                    var globstar = i + 1 < p.Length && p[i + 1] == '*' && atSegmentStart &&
                                     (i + 2 == p.Length || p[i + 2] == '/');
                     if (globstar && i + 2 == p.Length)
                     {
@@ -95,7 +95,7 @@ internal sealed class Glob
                     break;
 
                 case '[':
-                    int close = i + 2 <= p.Length ? p.IndexOf(']', i + 2) : -1;
+                    var close = i + 2 <= p.Length ? p.IndexOf(']', i + 2) : -1;
                     if (close < 0)
                     {
                         sb.Append(@"\[");
@@ -103,8 +103,8 @@ internal sealed class Glob
                         break;
                     }
 
-                    string body = p.Substring(i + 1, close - i - 1);
-                    bool negate = body[0] == '!' || body[0] == '^';
+                    var body = p.Substring(i + 1, close - i - 1);
+                    var negate = body[0] == '!' || body[0] == '^';
                     if (negate)
                     {
                         body = body.Substring(1);
@@ -122,7 +122,7 @@ internal sealed class Glob
                     break;
 
                 case '{':
-                    int end = FindBraceEnd(p, i);
+                    var end = FindBraceEnd(p, i);
                     if (end < 0)
                     {
                         sb.Append(@"\{");
@@ -131,8 +131,8 @@ internal sealed class Glob
                     }
 
                     sb.Append("(?:");
-                    bool first = true;
-                    foreach (string option in SplitOptions(p.Substring(i + 1, end - i - 1)))
+                    var first = true;
+                    foreach (var option in SplitOptions(p.Substring(i + 1, end - i - 1)))
                     {
                         if (!first)
                         {
@@ -159,8 +159,8 @@ internal sealed class Glob
 
     private static int FindBraceEnd(string p, int open)
     {
-        int depth = 0;
-        for (int i = open; i < p.Length; i++)
+        var depth = 0;
+        for (var i = open; i < p.Length; i++)
         {
             if (p[i] == '{')
             {
@@ -178,7 +178,7 @@ internal sealed class Glob
     private static IEnumerable<string> SplitOptions(string body)
     {
         int depth = 0, start = 0;
-        for (int i = 0; i < body.Length; i++)
+        for (var i = 0; i < body.Length; i++)
         {
             if (body[i] == '{')
             {

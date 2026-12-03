@@ -58,15 +58,15 @@ public static class ProjectSettingsEditor
 
     public static ProjectFileEdit Save(string projectDirectory, ProjectSettingsValues values)
     {
-        string file = Path.Combine(Path.GetFullPath(projectDirectory), ProjectSettings.FileName);
+        var file = Path.Combine(Path.GetFullPath(projectDirectory), ProjectSettings.FileName);
         var diagnostics = new List<Diagnostic>();
-        string? esbuild = Clean(values.EsbuildVersion);
-        string? sass = Clean(values.SassVersion);
-        string? lightning = Clean(values.LightningCssVersion);
-        string? target = Clean(values.Target);
-        string? minifier = Clean(values.CssMinifier);
+        var esbuild = Clean(values.EsbuildVersion);
+        var sass = Clean(values.SassVersion);
+        var lightning = Clean(values.LightningCssVersion);
+        var target = Clean(values.Target);
+        var minifier = Clean(values.CssMinifier);
 
-        foreach (string? version in new[] { esbuild, sass, lightning })
+        foreach (var version in new[] { esbuild, sass, lightning })
         {
             if (version != null && !EngineManifest.IsValidVersion(version))
             {
@@ -91,7 +91,7 @@ public static class ProjectSettingsEditor
 
         try
         {
-            string? original = File.Exists(file) ? TextFile.Read(file) : null;
+            var original = File.Exists(file) ? TextFile.Read(file) : null;
             if (original == null && esbuild == null && sass == null && lightning == null && target == null && minifier == null)
             {
                 return new ProjectFileEdit(file, false, diagnostics);
@@ -99,15 +99,15 @@ public static class ProjectSettingsEditor
 
             if (original != null)
             {
-                ProjectSettings existing = ProjectSettings.Parse(original, file);
+                var existing = ProjectSettings.Parse(original, file);
                 if (existing.HasErrors)
                 {
                     return new ProjectFileEdit(file, false, existing.Diagnostics);
                 }
             }
 
-            string newline = original == null ? Environment.NewLine : JsonText.NewlineOf(original);
-            string text = original ?? "{" + newline + "}" + newline;
+            var newline = original == null ? Environment.NewLine : JsonText.NewlineOf(original);
+            var text = original ?? "{" + newline + "}" + newline;
 
             text = JsonText.SetMember(text, JsonText.SkipTrivia(text, 0), "target", target == null ? null : Json.Quote(target), newline, addFirst: true);
             text = JsonText.SetMember(text, JsonText.SkipTrivia(text, 0), "cssMinifier", minifier == null ? null : Json.Quote(minifier), newline, addFirst: true);
@@ -120,8 +120,8 @@ public static class ProjectSettingsEditor
             }
 
             // Check that the result reads back as asked before writing it.
-            ProjectSettings check = ProjectSettings.Parse(text, file);
-            bool asAsked = check.GetEngineVersion(EngineKind.Esbuild) == esbuild && check.GetEngineVersion(EngineKind.Sass) == sass
+            var check = ProjectSettings.Parse(text, file);
+            var asAsked = check.GetEngineVersion(EngineKind.Esbuild) == esbuild && check.GetEngineVersion(EngineKind.Sass) == sass
                 && check.GetEngineVersion(EngineKind.LightningCss) == lightning && check.Target == target && check.CssMinifier == minifier;
             if (check.HasErrors || !asAsked)
             {
@@ -142,9 +142,9 @@ public static class ProjectSettingsEditor
 
     private static string SetEngine(string text, string name, string? version, string newline)
     {
-        int root = JsonText.SkipTrivia(text, 0);
-        string? value = version == null ? null : Json.Quote(version);
-        if (!JsonText.FindMember(text, root, "engines", out _, out int engines, out _) || text[engines] != '{')
+        var root = JsonText.SkipTrivia(text, 0);
+        var value = version == null ? null : Json.Quote(version);
+        if (!JsonText.FindMember(text, root, "engines", out _, out var engines, out _) || text[engines] != '{')
         {
             return value == null ? text : JsonText.SetMember(text, root, "engines", "{ " + Json.Quote(name) + ": " + value + " }", newline, addFirst: true);
         }

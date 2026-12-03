@@ -84,9 +84,9 @@ public class GlobAndPathTests
         }
 
         using var temp = new TempDir();
-        string real = temp.Write("Lib/helpButton.js", "x");
+        var real = temp.Write("Lib/helpButton.js", "x");
 
-        string asWritten = temp.File("lib/HELPBUTTON.js");
+        var asWritten = temp.File("lib/HELPBUTTON.js");
 
         Assert.AreEqual(real, PathUtil.GetExactCase(asWritten));
         Assert.AreEqual(temp.File("Lib/missing.js"), PathUtil.GetExactCase(temp.File("lib/missing.js")));

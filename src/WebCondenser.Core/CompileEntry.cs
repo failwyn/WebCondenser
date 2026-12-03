@@ -83,7 +83,7 @@ public sealed class CompileEntry
     {
         get
         {
-            string extension = Path.GetExtension(InputFile);
+            var extension = Path.GetExtension(InputFile);
             return extension.Equals(".scss", StringComparison.OrdinalIgnoreCase) || extension.Equals(".sass", StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -97,7 +97,7 @@ public sealed class CompileEntry
     // The entry's own value, or else the default; null when neither sets it.
     public string? GetOption(string key)
     {
-        if (!_options.TryGetValue(key, out object? value) && !_defaults.TryGetValue(key, out value))
+        if (!_options.TryGetValue(key, out var value) && !_defaults.TryGetValue(key, out value))
         {
             return null;
         }
@@ -117,7 +117,7 @@ public sealed class CompileEntry
             return;
         }
 
-        foreach (KeyValuePair<string, object?> pair in from)
+        foreach (var pair in from)
         {
             to[pair.Key] = pair.Value;
         }

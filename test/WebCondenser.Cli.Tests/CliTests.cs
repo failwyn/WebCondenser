@@ -32,7 +32,7 @@ public class CliTests
         var output = new StringWriter();
         var error = new StringWriter();
         var app = new App(output, error, input: null, environment: () => new EngineResolverOptions { VerifyFiles = verify });
-        int exitCode = app.RunAsync(args).GetAwaiter().GetResult();
+        var exitCode = app.RunAsync(args).GetAwaiter().GetResult();
         return new Outcome { ExitCode = exitCode, Out = output.ToString(), Error = error.ToString() };
     }
 
@@ -57,13 +57,13 @@ public class CliTests
     [TestMethod]
     public void Help_describes_every_command()
     {
-        foreach (string[] args in new[] { new[] { "--help" }, new[] { "-h" }, new[] { "help" }, new[] { "clean", "-?" } })
+        foreach (var args in new[] { new[] { "--help" }, ["-h"], ["help"], ["clean", "-?"] })
         {
-            Outcome run = Run(args);
+            var run = Run(args);
 
             Assert.AreEqual(App.Ok, run.ExitCode);
             Assert.AreEqual(string.Empty, run.Error);
-            foreach (string verb in new[] { "[build]", "clean", "import", "init", "engines", "seed-engines" })
+            foreach (var verb in new[] { "[build]", "clean", "import", "init", "engines", "seed-engines" })
             {
                 StringAssert.Contains(run.Out, "webcondenser " + verb);
             }
@@ -73,7 +73,7 @@ public class CliTests
     [TestMethod]
     public void Version_is_printed_alone()
     {
-        Outcome run = Run("--version");
+        var run = Run("--version");
 
         Assert.AreEqual(App.Ok, run.ExitCode);
         Assert.IsTrue(Regex.IsMatch(run.Out, @"^\d+\.\d+\.\d+[^\s+]*\r?\n$"), run.Out);
@@ -82,27 +82,27 @@ public class CliTests
     [TestMethod]
     public void Mistakes_in_the_arguments_exit_with_2()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         string[][] cases =
-        {
-            new[] { temp.Path, "--bogus" },
-            new[] { temp.Path, "-x" },
-            new[] { temp.Path, "--target" },
-            new[] { temp.Path, "--target=" },
-            new[] { temp.Path, "--target", "es 2017" },
-            new[] { temp.Path, "--force=yes" },
-            new[] { temp.Path, temp.Path },
-            new[] { temp.File("missing") },
-            new[] { temp.Path, "--keep" },
-            new[] { "clean", temp.Path, "--force" },
-            new[] { "import", temp.Path, "--keep", "--delete" },
-            new[] { "import", temp.Path, "--no-bundles", "--no-compile" },
-            new[] { "seed-engines", temp.Path, "--arch", "mips" },
-        };
+        [
+            [temp.Path, "--bogus"],
+            [temp.Path, "-x"],
+            [temp.Path, "--target"],
+            [temp.Path, "--target="],
+            [temp.Path, "--target", "es 2017"],
+            [temp.Path, "--force=yes"],
+            [temp.Path, temp.Path],
+            [temp.File("missing")],
+            [temp.Path, "--keep"],
+            ["clean", temp.Path, "--force"],
+            ["import", temp.Path, "--keep", "--delete"],
+            ["import", temp.Path, "--no-bundles", "--no-compile"],
+            ["seed-engines", temp.Path, "--arch", "mips"],
+        ];
 
-        foreach (string[] args in cases)
+        foreach (var args in cases)
         {
-            Outcome run = Run(args);
+            var run = Run(args);
 
             Assert.AreEqual(App.BadArguments, run.ExitCode, string.Join(" ", args));
             StringAssert.StartsWith(run.Error, "webcondenser: ", string.Join(" ", args));
@@ -116,11 +116,11 @@ public class CliTests
     [TestCategory("Integration")]
     public void A_project_is_built_and_is_then_up_to_date()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome first = Run(temp.Path);
-        Outcome second = Run("build", temp.Path);
-        Outcome forced = Run(temp.Path, "-f", "-v");
+        var first = Run(temp.Path);
+        var second = Run("build", temp.Path);
+        var forced = Run(temp.Path, "-f", "-v");
 
         Assert.AreEqual(App.Ok, first.ExitCode, first.Error);
         Assert.AreEqual(string.Empty, first.Error);
@@ -144,9 +144,9 @@ public class CliTests
     [TestCategory("Integration")]
     public void A_config_file_builds_only_what_it_lists()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome run = Run(temp.File("bundleconfig.json"));
+        var run = Run(temp.File("bundleconfig.json"));
 
         Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
         StringAssert.Contains(run.Out, "0 stylesheets, 1 bundle");
@@ -158,11 +158,11 @@ public class CliTests
     [TestCategory("Integration")]
     public void Errors_are_printed_in_the_build_log_format_and_exit_with_1()
     {
-        using TempDir temp = NewProject();
-        string partial = temp.Write("scss/_colors.scss", "$brand: 1px + 1em;\n");
+        using var temp = NewProject();
+        var partial = temp.Write("scss/_colors.scss", "$brand: 1px + 1em;\n");
 
-        Outcome run = Run(temp.Path);
-        Outcome quiet = Run(temp.Path, "--quiet");
+        var run = Run(temp.Path);
+        var quiet = Run(temp.Path, "--quiet");
 
         Assert.AreEqual(App.Failed, run.ExitCode);
         StringAssert.Contains(run.Error, partial + "(1,");
@@ -179,9 +179,9 @@ public class CliTests
     [TestCategory("Integration")]
     public void Quiet_prints_nothing_when_all_is_well()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome run = Run(temp.Path, "-q");
+        var run = Run(temp.Path, "-q");
 
         Assert.AreEqual(App.Ok, run.ExitCode);
         Assert.AreEqual(string.Empty, run.Out);
@@ -194,7 +194,7 @@ public class CliTests
     {
         using var temp = new TempDir();
 
-        Outcome run = Run(temp.Path);
+        var run = Run(temp.Path);
 
         Assert.AreEqual(App.Failed, run.ExitCode);
         StringAssert.StartsWith(run.Error, "webcondenser : error " + DiagnosticCodes.ConfigNotFound + ":");
@@ -203,9 +203,9 @@ public class CliTests
     [TestMethod]
     public void A_missing_engine_stops_the_build_before_anything_is_written()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome run = Run(temp.Path, "--offline", "--engine-cache", temp.File("cache"));
+        var run = Run(temp.Path, "--offline", "--engine-cache", temp.File("cache"));
 
         Assert.AreEqual(App.Failed, run.ExitCode);
         StringAssert.StartsWith(run.Error, "webcondenser : error " + DiagnosticCodes.EngineMissing + ":");
@@ -218,9 +218,9 @@ public class CliTests
     [TestCategory("Integration")]
     public void Engines_can_be_given_as_paths()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome run = Run(
+        var run = Run(
             temp.Path, "--offline", "--engine-cache", temp.File("cache"), "-v",
             "--esbuild-path", TestEngine.EsbuildPath, "--sass-path=" + TestEngine.SassPath);
 
@@ -234,10 +234,10 @@ public class CliTests
     [TestCategory("Integration")]
     public void Clean_deletes_the_outputs()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         Run(temp.Path, "-q");
 
-        Outcome run = Run("clean", temp.Path);
+        var run = Run("clean", temp.Path);
 
         Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
         StringAssert.Contains(run.Out, "deleted     css/site.css");
@@ -251,10 +251,10 @@ public class CliTests
     [TestMethod]
     public void Import_moves_the_old_files_into_the_combined_file()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome run = Run("import", temp.Path);
-        Outcome again = Run("import", temp.Path);
+        var run = Run("import", temp.Path);
+        var again = Run("import", temp.Path);
 
         Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
         StringAssert.Contains(run.Out, "Imported bundleconfig.json, compilerconfig.json into webcondenser.json.");
@@ -272,9 +272,9 @@ public class CliTests
     [TestMethod]
     public void Import_can_keep_the_old_files_and_skip_one_kind()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome run = Run("import", temp.Path, "--keep", "--no-compile");
+        var run = Run("import", temp.Path, "--keep", "--no-compile");
 
         Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
         StringAssert.Contains(run.Out, "Imported bundleconfig.json into webcondenser.json.");
@@ -287,11 +287,11 @@ public class CliTests
     [TestMethod]
     public void Import_says_what_it_left_out_and_which_project_file_is_out_of_date()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("compilerconfig.json.defaults", @"{ ""compilers"": { ""less"": { }, ""sass"": { } } }");
         temp.Write("App.csproj", @"<Project><ItemGroup><None Include=""bundleconfig.json"" /></ItemGroup></Project>");
 
-        Outcome run = Run("import", temp.Path);
+        var run = Run("import", temp.Path);
 
         Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
         StringAssert.Contains(run.Out, "message WC1015: Not imported from compilerconfig.json.defaults because WebCondenser does not use them: compilers.less.");
@@ -302,11 +302,11 @@ public class CliTests
     [TestMethod]
     public void An_engine_whose_file_is_not_the_published_one_is_reported_and_fails()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         FillCache(temp, "cache", EngineResolver.DefaultVersion(EngineKind.Esbuild), EngineResolver.DefaultVersion(EngineKind.Sass));
 
-        Outcome listed = Run(verify: true, new[] { "engines", temp.Path, "--engine-cache", temp.File("cache") });
-        Outcome built = Run(verify: true, new[] { temp.Path, "--engine-cache", temp.File("cache"), "--offline" });
+        var listed = Run(verify: true, ["engines", temp.Path, "--engine-cache", temp.File("cache")]);
+        var built = Run(verify: true, [temp.Path, "--engine-cache", temp.File("cache"), "--offline"]);
 
         Assert.AreEqual(App.Failed, listed.ExitCode);
         StringAssert.Contains(listed.Error, "error WC2007: esbuild " + EngineResolver.DefaultVersion(EngineKind.Esbuild) + " was not run:");
@@ -319,11 +319,11 @@ public class CliTests
     [TestMethod]
     public void Lightning_css_is_listed_only_for_a_project_that_asks_for_prefixes()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome plain = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+        var plain = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
         temp.Write("compilerconfig.json.defaults", @"{ ""compilers"": { ""sass"": { ""autoPrefix"": ""last 2 versions"" } } }");
-        Outcome prefixing = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+        var prefixing = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
 
         Assert.DoesNotContain("lightningcss", plain.Out);
         Assert.IsTrue(Regex.IsMatch(prefixing.Out, @"lightningcss\s+" + Regex.Escape(EngineResolver.DefaultVersion(EngineKind.LightningCss)) + @"\s+not present"), prefixing.Out);
@@ -334,10 +334,10 @@ public class CliTests
     {
         using var temp = new TempDir();
 
-        Outcome created = Run("init", temp.Path);
-        Outcome again = Run("init", temp.Path);
-        using TempDir old = NewProject();
-        Outcome refused = Run("init", old.Path);
+        var created = Run("init", temp.Path);
+        var again = Run("init", temp.Path);
+        using var old = NewProject();
+        var refused = Run("init", old.Path);
 
         Assert.AreEqual(App.Ok, created.ExitCode, created.Error);
         StringAssert.Contains(created.Out, "Created " + temp.File("webcondenser.json"));
@@ -355,10 +355,10 @@ public class CliTests
     [TestMethod]
     public void Engines_reports_without_downloading()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("webcondenser.json", @"{ ""engines"": { ""sass"": ""1.104.1"" } }");
 
-        Outcome missing = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+        var missing = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
 
         Assert.AreEqual(App.Ok, missing.ExitCode, missing.Error);
         Assert.IsTrue(Regex.IsMatch(missing.Out, @"esbuild\s+" + Regex.Escape(EngineResolver.DefaultVersion(EngineKind.Esbuild)) + @"\s+not present"), missing.Out);
@@ -367,7 +367,7 @@ public class CliTests
         Assert.IsFalse(Directory.Exists(temp.File("cache")));
 
         FillCache(temp, "cache", EngineResolver.DefaultVersion(EngineKind.Esbuild), "1.104.1");
-        Outcome present = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+        var present = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
 
         Assert.IsTrue(Regex.IsMatch(present.Out, @"sass\s+1\.104\.1\s+cache\s+" + Regex.Escape(temp.File($"cache/sass/1.104.1/{Rid}/src/dart.exe"))), present.Out);
         Assert.DoesNotContain("not present", present.Out);
@@ -376,10 +376,10 @@ public class CliTests
     [TestMethod]
     public void Engines_fails_for_what_a_build_would_fail_on()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        Outcome badPath = Run("engines", temp.Path, "--engine-cache", temp.File("cache"), "--esbuild-path", temp.File("missing/esbuild.exe"));
-        Outcome badVersion = Run("engines", temp.Path, "--engine-cache", temp.File("cache"), "--sass-version", "latest");
+        var badPath = Run("engines", temp.Path, "--engine-cache", temp.File("cache"), "--esbuild-path", temp.File("missing/esbuild.exe"));
+        var badVersion = Run("engines", temp.Path, "--engine-cache", temp.File("cache"), "--sass-version", "latest");
 
         Assert.AreEqual(App.Failed, badPath.ExitCode, badPath.Out);
         StringAssert.Contains(badPath.Error, "does not exist");
@@ -395,7 +395,7 @@ public class CliTests
         temp.Write("js/one.js", "var a;");
         temp.Write("bundleconfig.json", BundleConfigJson);
 
-        Outcome run = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
+        var run = Run("engines", temp.Path, "--engine-cache", temp.File("cache"));
 
         Assert.IsTrue(Regex.IsMatch(run.Out, @"sass .*\(not used by this project\)"), run.Out);
         Assert.IsFalse(Regex.IsMatch(run.Out, @"esbuild .*\(not used by this project\)"), run.Out);
@@ -404,11 +404,11 @@ public class CliTests
     [TestMethod]
     public void Seeding_skips_engines_that_are_already_in_the_cache()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         temp.Write("webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.28.1"" } }");
         FillCache(temp, "seed", "0.28.1", "1.104.1");
 
-        Outcome run = Run("seed-engines", temp.Path, "--engine-cache", temp.File("seed"), "--sass-version", "1.104.1");
+        var run = Run("seed-engines", temp.Path, "--engine-cache", temp.File("seed"), "--sass-version", "1.104.1");
 
         Assert.AreEqual(App.Ok, run.ExitCode, run.Error);
         Assert.IsTrue(Regex.IsMatch(run.Out, @"esbuild\s+0\.28\.1\s+" + Rid + @"\s+already present"), run.Out);
@@ -420,10 +420,10 @@ public class CliTests
     [TestMethod]
     public void Seeding_can_write_the_layout_a_build_package_carries()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         FillCache(temp, "seed", "0.28.1", "1.104.1");
 
-        Outcome run = Run(
+        var run = Run(
             "seed-engines", temp.Path, "--engine-cache", temp.File("seed"), "--tools", temp.File("tools"),
             "--esbuild-version", "0.28.1", "--sass-version", "1.104.1");
 
@@ -438,12 +438,12 @@ public class CliTests
     [TestMethod]
     public void A_broken_settings_file_is_reported_by_every_command()
     {
-        using TempDir temp = NewProject();
-        string settings = temp.Write("webcondenser.json", "{ \"engines\": 5 }");
+        using var temp = NewProject();
+        var settings = temp.Write("webcondenser.json", "{ \"engines\": 5 }");
 
-        foreach (string verb in new[] { "build", "engines", "seed-engines" })
+        foreach (var verb in new[] { "build", "engines", "seed-engines" })
         {
-            Outcome run = Run(verb, temp.Path, "--engine-cache", temp.File("cache"));
+            var run = Run(verb, temp.Path, "--engine-cache", temp.File("cache"));
 
             Assert.AreEqual(App.Failed, run.ExitCode, verb);
             StringAssert.Contains(run.Error, settings, verb);

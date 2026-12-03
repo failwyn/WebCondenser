@@ -28,10 +28,10 @@ internal sealed class EsbuildSettings
 
     public static EsbuildSettings FromBundle(Bundle bundle, string? defaultTarget, ICollection<Diagnostic>? diagnostics)
     {
-        MinifySettings minify = bundle.Minify;
+        var minify = bundle.Minify;
         var settings = new EsbuildSettings();
 
-        string target = minify.GetString("target") ?? defaultTarget ?? DefaultTarget;
+        var target = minify.GetString("target") ?? defaultTarget ?? DefaultTarget;
         if (IsValidTarget(target))
         {
             settings.Target = target;
@@ -41,7 +41,7 @@ internal sealed class EsbuildSettings
             Warn(bundle, diagnostics, $"'{target}' is not a valid target; '{DefaultTarget}' was used.");
         }
 
-        string outputMode = minify.GetString("outputMode") ?? "singleLine";
+        var outputMode = minify.GetString("outputMode") ?? "singleLine";
         if (string.Equals(outputMode, "multipleLines", StringComparison.OrdinalIgnoreCase))
         {
             settings.MinifyWhitespace = false;
@@ -56,7 +56,7 @@ internal sealed class EsbuildSettings
             // Class names and custom properties are never renamed.
             settings.MinifyIdentifiers = false;
 
-            string commentMode = minify.GetString("commentMode") ?? "important";
+            var commentMode = minify.GetString("commentMode") ?? "important";
             if (string.Equals(commentMode, "none", StringComparison.OrdinalIgnoreCase))
             {
                 settings.KeepLegalComments = false;

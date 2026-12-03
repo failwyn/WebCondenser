@@ -24,11 +24,11 @@ public class EngineTests
     private static readonly byte[] FakeExecutable = Encoding.ASCII.GetBytes("MZ-not-really-an-executable");
 
     private static KeyValuePair<string, string>[] Signatures(string keyId, string signature) =>
-        new[] { new KeyValuePair<string, string>(keyId, signature) };
+        [new KeyValuePair<string, string>(keyId, signature)];
 
     private static string Integrity(byte[] data)
     {
-        using SHA512 sha = SHA512.Create();
+        using var sha = SHA512.Create();
         return "sha512-" + Convert.ToBase64String(sha.ComputeHash(data));
     }
 
@@ -47,7 +47,7 @@ public class EngineTests
     [TestMethod]
     public void A_signature_does_not_cover_a_different_hash_version_or_package()
     {
-        string otherHash = "sha512-" + Convert.ToBase64String(new byte[64]);
+        var otherHash = "sha512-" + Convert.ToBase64String(new byte[64]);
 
         Assert.IsFalse(NpmSignature.Verify(RealPackage, RealVersion, otherHash, Signatures(RealKeyId, RealSignature)));
         Assert.IsFalse(NpmSignature.Verify(RealPackage, "0.28.3", RealIntegrity, Signatures(RealKeyId, RealSignature)));
@@ -63,7 +63,7 @@ public class EngineTests
     [TestMethod]
     public void A_retired_key_stands_only_for_versions_published_before_it_was_retired()
     {
-        KeyValuePair<string, string>[] signed = Signatures(RetiredKeyId, OlderSignature);
+        var signed = Signatures(RetiredKeyId, OlderSignature);
         var before = new DateTime(2024, 6, 9, 21, 16, 43, DateTimeKind.Utc);
         var after = new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -88,9 +88,9 @@ public class EngineTests
         }
 
         using var temp = new TempDir();
-        string version = "{ \"dist\": { \"integrity\": \"" + OlderIntegrity + "\", \"signatures\": [ { \"keyid\": \"" + RetiredKeyId + "\", \"sig\": \"" + OlderSignature + "\" } ] } }";
-        string package = published == null ? "{ \"name\": \"" + RealPackage + "\" }" : "{ \"time\": { \"" + OlderVersion + "\": \"" + published + "\" } }";
-        bool asked = false;
+        var version = "{ \"dist\": { \"integrity\": \"" + OlderIntegrity + "\", \"signatures\": [ { \"keyid\": \"" + RetiredKeyId + "\", \"sig\": \"" + OlderSignature + "\" } ] } }";
+        var package = published == null ? "{ \"name\": \"" + RealPackage + "\" }" : "{ \"time\": { \"" + OlderVersion + "\": \"" + published + "\" } }";
+        var asked = false;
         var options = new EngineResolverOptions
         {
             CacheDirectory = temp.File("cache"),
@@ -105,8 +105,8 @@ public class EngineTests
             },
         };
 
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
-            () => new EngineResolver(options, new EngineManifest(new EngineRelease[0])).ResolveAsync(EngineKind.Esbuild, requestedVersion: OlderVersion));
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+            () => new EngineResolver(options, new EngineManifest([])).ResolveAsync(EngineKind.Esbuild, requestedVersion: OlderVersion));
 
         Assert.AreEqual(offered, asked);
         StringAssert.Contains(error.Message, offered ? "was not approved" : "no valid npm registry signature");
@@ -118,14 +118,14 @@ public class EngineTests
         Assert.IsFalse(NpmSignature.Verify(RealPackage, RealVersion, RealIntegrity, Signatures("SHA256:someone-else", RealSignature)));
         Assert.IsFalse(NpmSignature.Verify(RealPackage, RealVersion, RealIntegrity, Signatures(RealKeyId, "not base64!")));
         Assert.IsFalse(NpmSignature.Verify(RealPackage, RealVersion, RealIntegrity, Signatures(RealKeyId, Convert.ToBase64String(new byte[70]))));
-        Assert.IsFalse(NpmSignature.Verify(RealPackage, RealVersion, RealIntegrity, new KeyValuePair<string, string>[0]));
+        Assert.IsFalse(NpmSignature.Verify(RealPackage, RealVersion, RealIntegrity, []));
     }
 
     [TestMethod]
     public void A_file_is_read_out_of_a_tarball()
     {
-        byte[] big = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
-        byte[] tarball = TarBuilder.Create(
+        var big = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
+        var tarball = TarBuilder.Create(
             ("package/package.json", Encoding.ASCII.GetBytes("{}")),
             ("package/esbuild.exe", big),
             ("package/README.md", Encoding.ASCII.GetBytes("readme")));
@@ -139,11 +139,11 @@ public class EngineTests
     public async Task A_host_supplied_path_wins()
     {
         using var temp = new TempDir();
-        string path = temp.Write("custom/esbuild.exe", "x");
+        var path = temp.Write("custom/esbuild.exe", "x");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
         options.ExplicitPaths[EngineKind.Esbuild] = path;
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
 
         Assert.AreEqual(EngineSource.Explicit, location.Source);
         Assert.AreEqual(path, location.Path);
@@ -153,11 +153,11 @@ public class EngineTests
     public async Task The_cache_is_used_without_touching_the_network()
     {
         using var temp = new TempDir();
-        string cached = temp.Write($"cache/esbuild/0.28.2/{Rid}/esbuild.exe", "x");
+        var cached = temp.Write($"cache/esbuild/0.28.2/{Rid}/esbuild.exe", "x");
         var handler = new FakeHttpHandler(_ => throw new InvalidOperationException("no network expected"));
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler, VerifyFiles = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
 
         Assert.AreEqual(EngineSource.Cache, location.Source);
         Assert.AreEqual(cached, location.Path);
@@ -169,8 +169,8 @@ public class EngineTests
     public async Task A_known_release_is_downloaded_checked_and_cached()
     {
         using var temp = new TempDir();
-        byte[] tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball)) });
+        var tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
+        var manifest = new EngineManifest([new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball))]);
         var requested = new List<string>();
         var handler = new FakeHttpHandler(uri =>
         {
@@ -180,14 +180,14 @@ public class EngineTests
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler };
         var resolver = new EngineResolver(options, manifest);
 
-        EngineLocation first = await resolver.ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
-        EngineLocation second = await resolver.ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
+        var first = await resolver.ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
+        var second = await resolver.ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
 
         Assert.AreEqual(EngineSource.Download, first.Source);
         CollectionAssert.AreEqual(FakeExecutable, File.ReadAllBytes(first.Path));
         Assert.AreEqual(temp.File($"cache/esbuild/9.9.9/{Rid}/esbuild.exe"), first.Path);
         Assert.AreEqual(EngineSource.Cache, second.Source);
-        string unscoped = PackageFor(Rid).Substring(PackageFor(Rid).IndexOf('/') + 1);
+        var unscoped = PackageFor(Rid).Substring(PackageFor(Rid).IndexOf('/') + 1);
         CollectionAssert.AreEqual(new[] { $"https://registry.npmjs.org/{PackageFor(Rid)}/-/{unscoped}-9.9.9.tgz" }, requested);
     }
 
@@ -195,12 +195,12 @@ public class EngineTests
     public async Task A_download_that_does_not_match_its_hash_is_discarded()
     {
         using var temp = new TempDir();
-        byte[] tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
-        byte[] tampered = TarBuilder.Create(("package/esbuild.exe", Encoding.ASCII.GetBytes("MZ-something-else-entirely")));
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball)) });
+        var tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
+        var tampered = TarBuilder.Create(("package/esbuild.exe", Encoding.ASCII.GetBytes("MZ-something-else-entirely")));
+        var manifest = new EngineManifest([new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball))]);
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = new FakeHttpHandler(_ => FakeHttpHandler.Bytes(tampered)) };
 
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(options, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9"));
 
         StringAssert.Contains(error.Message, "does not match its expected hash");
@@ -211,8 +211,8 @@ public class EngineTests
     public async Task The_mirror_is_tried_first_and_npm_is_the_fallback()
     {
         using var temp = new TempDir();
-        byte[] tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball)) });
+        var tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
+        var manifest = new EngineManifest([new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball))]);
         var hosts = new List<string>();
         var handler = new FakeHttpHandler(uri =>
         {
@@ -221,7 +221,7 @@ public class EngineTests
         });
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), MirrorUrl = "https://mirror.example/npm/", HttpHandler = handler };
 
-        EngineLocation location = await new EngineResolver(options, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
+        var location = await new EngineResolver(options, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
 
         CollectionAssert.AreEqual(new[] { "mirror.example", "registry.npmjs.org" }, hosts);
         Assert.AreEqual(EngineSource.Download, location.Source);
@@ -231,8 +231,8 @@ public class EngineTests
     public async Task A_download_that_stops_after_its_headers_gives_up_and_the_next_source_is_tried()
     {
         using var temp = new TempDir();
-        byte[] tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball)) });
+        var tarball = TarBuilder.Create(("package/esbuild.exe", FakeExecutable));
+        var manifest = new EngineManifest([new EngineRelease(EngineKind.Esbuild, "9.9.9", Rid, PackageFor(Rid), Integrity(tarball))]);
         var hosts = new List<string>();
         var handler = new FakeHttpHandler(uri =>
         {
@@ -249,7 +249,7 @@ public class EngineTests
             RequestTimeout = TimeSpan.FromMilliseconds(400),
         };
 
-        EngineLocation location = await new EngineResolver(options, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
+        var location = await new EngineResolver(options, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9");
 
         CollectionAssert.AreEqual(new[] { "mirror.example", "registry.npmjs.org" }, hosts);
         Assert.AreEqual(EngineSource.Download, location.Source);
@@ -260,7 +260,7 @@ public class EngineTests
             HttpHandler = new FakeHttpHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }),
             RequestTimeout = TimeSpan.FromMilliseconds(400),
         };
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(onlyStalled, manifest).ResolveAsync(EngineKind.Esbuild, requestedVersion: "9.9.9"));
         StringAssert.Contains(error.Message, "did not finish answering in time");
     }
@@ -305,12 +305,12 @@ public class EngineTests
     public async Task An_unknown_version_needs_a_valid_signature_and_consent()
     {
         using var temp = new TempDir();
-        string packument = "{ \"name\": \"" + RealPackage + "\", \"version\": \"" + RealVersion + "\", \"dist\": { \"integrity\": \"" + RealIntegrity +
+        var packument = "{ \"name\": \"" + RealPackage + "\", \"version\": \"" + RealVersion + "\", \"dist\": { \"integrity\": \"" + RealIntegrity +
                            "\", \"signatures\": [ { \"keyid\": \"" + RealKeyId + "\", \"sig\": \"" + RealSignature + "\" } ] } }";
         var handler = new FakeHttpHandler(uri => uri.AbsolutePath.EndsWith(".tgz", StringComparison.Ordinal)
             ? FakeHttpHandler.Bytes(TarBuilder.Create(("package/esbuild.exe", FakeExecutable)))
             : FakeHttpHandler.Bytes(Encoding.UTF8.GetBytes(packument)));
-        var nothingKnown = new EngineManifest(new EngineRelease[0]);
+        var nothingKnown = new EngineManifest([]);
         if (Rid != "win-x64")
         {
             Assert.Inconclusive("The recorded signature is for the x64 package.");
@@ -318,7 +318,7 @@ public class EngineTests
 
         // No callback: refused.
         var silent = new EngineResolverOptions { CacheDirectory = temp.File("cache"), HttpHandler = handler };
-        EngineResolutionException refused = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var refused = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(silent, nothingKnown).ResolveAsync(EngineKind.Esbuild, requestedVersion: RealVersion));
         StringAssert.Contains(refused.Message, "was not approved");
 
@@ -334,7 +334,7 @@ public class EngineTests
                 return Task.FromResult(true);
             },
         };
-        EngineResolutionException mismatch = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var mismatch = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(approving, nothingKnown).ResolveAsync(EngineKind.Esbuild, requestedVersion: RealVersion));
         StringAssert.Contains(mismatch.Message, "does not match its expected hash");
         Assert.AreEqual(RealVersion, asked!.Version);
@@ -345,9 +345,9 @@ public class EngineTests
     public async Task An_unknown_version_without_a_valid_signature_is_never_offered()
     {
         using var temp = new TempDir();
-        string packument = "{ \"dist\": { \"integrity\": \"" + Integrity(new byte[] { 1, 2, 3 }) +
+        var packument = "{ \"dist\": { \"integrity\": \"" + Integrity([1, 2, 3]) +
                            "\", \"signatures\": [ { \"keyid\": \"" + RealKeyId + "\", \"sig\": \"" + RealSignature + "\" } ] } }";
-        bool asked = false;
+        var asked = false;
         var options = new EngineResolverOptions
         {
             CacheDirectory = temp.File("cache"),
@@ -359,8 +359,8 @@ public class EngineTests
             },
         };
 
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
-            () => new EngineResolver(options, new EngineManifest(new EngineRelease[0])).ResolveAsync(EngineKind.Esbuild, requestedVersion: "1.2.3"));
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+            () => new EngineResolver(options, new EngineManifest([])).ResolveAsync(EngineKind.Esbuild, requestedVersion: "1.2.3"));
 
         StringAssert.Contains(error.Message, "no valid npm registry signature");
         Assert.IsFalse(asked);
@@ -388,7 +388,7 @@ public class EngineTests
         using var temp = new TempDir();
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
 
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(options).ResolveAsync(EngineKind.Esbuild));
 
         StringAssert.Contains(error.Message, "WebCondenser.Build");
@@ -399,7 +399,7 @@ public class EngineTests
     public async Task The_embedded_copy_is_the_last_resort()
     {
         using var temp = new TempDir();
-        string embedded = temp.Write($"embedded/esbuild/{Rid}/esbuild.exe", "x");
+        var embedded = temp.Write($"embedded/esbuild/{Rid}/esbuild.exe", "x");
         var messages = new List<string>();
         var options = new EngineResolverOptions
         {
@@ -409,7 +409,7 @@ public class EngineTests
             Log = messages.Add,
         };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild);
 
         Assert.AreEqual(EngineSource.Embedded, location.Source);
         Assert.AreEqual(embedded, location.Path);
@@ -420,15 +420,15 @@ public class EngineTests
     public async Task A_restored_sdk_style_project_uses_its_build_package()
     {
         using var temp = new TempDir();
-        string packages = temp.File("nuget-packages") + Path.DirectorySeparatorChar;
-        string exe = temp.Write($"nuget-packages/webcondenser.build/1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
+        var packages = temp.File("nuget-packages") + Path.DirectorySeparatorChar;
+        var exe = temp.Write($"nuget-packages/webcondenser.build/1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
         temp.Write("nuget-packages/webcondenser.build/1.4.0/tools/engines.json", "{ \"esbuild\": \"0.28.2\" }");
         temp.Write("app/obj/project.assets.json",
             "{ \"version\": 3, \"libraries\": { \"Other/1.0.0\": { \"path\": \"other/1.0.0\" }, \"WebCondenser.Build/1.4.0\": { \"type\": \"package\", \"path\": \"webcondenser.build/1.4.0\" } }, " +
             "\"packageFolders\": { " + WebCondenser.Internal.Json.Quote(packages) + ": {} } }");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"));
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"));
 
         Assert.AreEqual(EngineSource.NuGetPackage, location.Source);
         Assert.AreEqual(exe, location.Path);
@@ -439,12 +439,12 @@ public class EngineTests
     public async Task A_classic_project_uses_the_package_from_its_packages_folder()
     {
         using var temp = new TempDir();
-        string exe = temp.Write($"solution/packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
+        var exe = temp.Write($"solution/packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "x");
         temp.Write("solution/app/packages.config",
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><packages><package id=\"jQuery\" version=\"3.7.1\" /><package id=\"WebCondenser.Build\" version=\"1.4.0\" targetFramework=\"net48\" /></packages>");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
 
         Assert.AreEqual(EngineSource.NuGetPackage, location.Source);
         Assert.AreEqual(exe, location.Path);
@@ -459,7 +459,7 @@ public class EngineTests
         temp.Write("solution/app/packages.config", "<packages><package id=\"WebCondenser.Build\" version=\"1.4.0\" /></packages>");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
 
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"), "0.27.0"));
 
         StringAssert.Contains(error.Message, "esbuild 0.27.0 was not found");
@@ -469,7 +469,7 @@ public class EngineTests
     [TestCategory("Integration")]
     public void The_real_engine_runs_and_reports_the_expected_version()
     {
-        string version = new WebCondenser.Internal.EsbuildRunner(TestEngine.EsbuildPath).GetVersion(default);
+        var version = new WebCondenser.Internal.EsbuildRunner(TestEngine.EsbuildPath).GetVersion(default);
 
         Assert.AreEqual(EngineResolver.DefaultVersion(EngineKind.Esbuild), version);
     }

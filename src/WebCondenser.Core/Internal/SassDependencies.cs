@@ -11,7 +11,7 @@ internal static class SassDependencies
 {
     private static readonly Regex Statement = new Regex(@"@(use|forward|import)\s+([^;{}]+)|load-css\(\s*([^)]+)\)", RegexOptions.CultureInvariant);
     private static readonly Regex Quoted = new Regex(@"""([^""]*)""|'([^']*)'", RegexOptions.CultureInvariant);
-    private static readonly string[] Extensions = { ".scss", ".sass", ".css" };
+    private static readonly string[] Extensions = [".scss", ".sass", ".css"];
 
     // The stylesheet and everything it loads. complete is false when a reference could not be followed.
     public static HashSet<string> Resolve(string rootFile, IEnumerable<string> loadPaths, out bool complete)
@@ -24,7 +24,7 @@ internal static class SassDependencies
         pending.Push(Path.GetFullPath(rootFile));
         while (pending.Count > 0)
         {
-            string file = pending.Pop();
+            var file = pending.Pop();
             if (!files.Add(file))
             {
                 continue;
@@ -43,9 +43,9 @@ internal static class SassDependencies
 
             foreach (Match statement in Statement.Matches(text))
             {
-                bool import = statement.Groups[1].Value == "import";
-                string body = statement.Groups[2].Success ? statement.Groups[2].Value : statement.Groups[3].Value;
-                MatchCollection names = Quoted.Matches(body);
+                var import = statement.Groups[1].Value == "import";
+                var body = statement.Groups[2].Success ? statement.Groups[2].Value : statement.Groups[3].Value;
+                var names = Quoted.Matches(body);
                 if (names.Count == 0)
                 {
                     // An unquoted or computed reference.
@@ -54,22 +54,22 @@ internal static class SassDependencies
                 }
 
                 // @use and @forward name one file; what follows is configuration.
-                int count = import ? names.Count : 1;
-                for (int i = 0; i < count; i++)
+                var count = import ? names.Count : 1;
+                for (var i = 0; i < count; i++)
                 {
-                    string name = names[i].Groups[1].Success ? names[i].Groups[1].Value : names[i].Groups[2].Value;
+                    var name = names[i].Groups[1].Success ? names[i].Groups[1].Value : names[i].Groups[2].Value;
                     if (IsExternal(name, import))
                     {
                         continue;
                     }
 
-                    List<string> found = Find(name, Path.GetDirectoryName(file)!, paths);
+                    var found = Find(name, Path.GetDirectoryName(file)!, paths);
                     if (found.Count == 0)
                     {
                         complete = false;
                     }
 
-                    foreach (string dependency in found)
+                    foreach (var dependency in found)
                     {
                         pending.Push(dependency);
                     }
@@ -101,7 +101,7 @@ internal static class SassDependencies
 
         var roots = new List<string> { fromDirectory };
         roots.AddRange(loadPaths);
-        foreach (string root in roots)
+        foreach (var root in roots)
         {
             string path;
             try
@@ -113,11 +113,11 @@ internal static class SassDependencies
                 continue;
             }
 
-            string directory = Path.GetDirectoryName(path) ?? root;
-            string file = Path.GetFileName(path);
-            bool hasExtension = Array.Exists(Extensions, e => file.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+            var directory = Path.GetDirectoryName(path) ?? root;
+            var file = Path.GetFileName(path);
+            var hasExtension = Array.Exists(Extensions, e => file.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
-            foreach (string extension in hasExtension ? new[] { string.Empty } : Extensions)
+            foreach (var extension in hasExtension ? [string.Empty] : Extensions)
             {
                 AddIfExists(found, Path.Combine(directory, file + extension));
                 AddIfExists(found, Path.Combine(directory, "_" + file + extension));
@@ -151,10 +151,10 @@ internal static class SassDependencies
     private static string StripComments(string text)
     {
         var sb = new StringBuilder(text.Length);
-        char quote = '\0';
-        for (int i = 0; i < text.Length; i++)
+        var quote = '\0';
+        for (var i = 0; i < text.Length; i++)
         {
-            char c = text[i];
+            var c = text[i];
             if (quote != '\0')
             {
                 sb.Append(c);
@@ -174,12 +174,12 @@ internal static class SassDependencies
             }
             else if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
             {
-                int end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
                 i = end < 0 ? text.Length : end + 1;
             }
             else if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
             {
-                int end = text.IndexOf('\n', i);
+                var end = text.IndexOf('\n', i);
                 i = end < 0 ? text.Length : end - 1;
             }
             else

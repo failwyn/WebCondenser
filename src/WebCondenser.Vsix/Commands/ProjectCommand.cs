@@ -21,7 +21,7 @@ internal abstract class ProjectCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        string? target = await Selection.GetTargetAsync(context, cancellationToken);
+        var target = await Selection.GetTargetAsync(context, cancellationToken);
         if (target == null)
         {
             await this.Extensibility.Shell().ShowPromptAsync(Menus.NoConfigMessage, PromptOptions.OK, cancellationToken);

@@ -40,7 +40,7 @@ internal static class CssComments
         int line = 0, lineStart = 0, depth = 0, i = 0;
         while (i < css.Length)
         {
-            char c = css[i];
+            var c = css[i];
             if (c == '\n')
             {
                 line++;
@@ -53,14 +53,14 @@ internal static class CssComments
             }
             else if (c == '/' && i + 1 < css.Length && css[i + 1] == '*')
             {
-                int close = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                int end = close < 0 ? css.Length : close + 2;
+                var close = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                var end = close < 0 ? css.Length : close + 2;
                 int startLine = line, startColumn = i - lineStart;
-                string text = css.Substring(i, end - i);
+                var text = css.Substring(i, end - i);
                 i = Skip(css, i, end, ref line, ref lineStart);
                 if (close >= 0)
                 {
-                    char next = NextDelimiter(css, i);
+                    var next = NextDelimiter(css, i);
                     found.Add(new CssComment(text, startLine, startColumn, line, i - lineStart, depth > 0 && next != '{'));
                 }
             }
@@ -90,30 +90,30 @@ internal static class CssComments
 
         // Where each rule of the original starts in the rewritten file, in the original's order.
         var rules = new List<int[]>();
-        for (int l = 0; l < map.Lines.Count; l++)
+        for (var l = 0; l < map.Lines.Count; l++)
         {
-            foreach (Segment s in map.Lines[l].Where(s => s.Source >= 0))
+            foreach (var s in map.Lines[l].Where(s => s.Source >= 0))
             {
-                rules.Add(new[] { s.SrcLine, s.SrcCol, l });
+                rules.Add([s.SrcLine, s.SrcCol, l]);
             }
         }
 
         rules.Sort((a, b) => a[0] != b[0] ? a[0].CompareTo(b[0]) : a[1].CompareTo(b[1]));
 
         // A banner at the very top is the one comment the rewrite keeps by itself.
-        string head = string.Join("\n", lines.Take(rules.Count == 0 ? lines.Count : rules.Min(r => r[2])));
+        var head = string.Join("\n", lines.Take(rules.Count == 0 ? lines.Count : rules.Min(r => r[2])));
 
         var insertions = new List<KeyValuePair<int, string[]>>();
-        foreach (CssComment comment in comments)
+        foreach (var comment in comments)
         {
-            bool leading = rules.Count == 0 || !Before(rules[0][0], rules[0][1], comment.EndLine, comment.EndColumn);
+            var leading = rules.Count == 0 || !Before(rules[0][0], rules[0][1], comment.EndLine, comment.EndColumn);
             if (leading && head.IndexOf(comment.Text, StringComparison.Ordinal) >= 0)
             {
                 continue;
             }
 
-            int[]? owner = comment.InsideRule ? rules.LastOrDefault(r => Before(r[0], r[1], comment.Line, comment.Column)) : null;
-            int[]? next = rules.FirstOrDefault(r => !Before(r[0], r[1], comment.EndLine, comment.EndColumn));
+            var owner = comment.InsideRule ? rules.LastOrDefault(r => Before(r[0], r[1], comment.Line, comment.Column)) : null;
+            var next = rules.FirstOrDefault(r => !Before(r[0], r[1], comment.EndLine, comment.EndColumn));
             int at;
             string indent;
             if (owner != null && OpeningLine(lines, owner[2]) is int opening)
@@ -137,13 +137,13 @@ internal static class CssComments
                 indent = string.Empty;
             }
 
-            string[] text = comment.Text.Replace("\r\n", "\n").Split('\n');
+            var text = comment.Text.Replace("\r\n", "\n").Split('\n');
             text[0] = indent + text[0];
             insertions.Add(new KeyValuePair<int, string[]>(at, text));
         }
 
         // From the end, so the line numbers found above stay right.
-        foreach (KeyValuePair<int, string[]> insertion in insertions.Select((x, order) => new { x, order }).OrderByDescending(p => p.x.Key).ThenByDescending(p => p.order).Select(p => p.x))
+        foreach (var insertion in insertions.Select((x, order) => new { x, order }).OrderByDescending(p => p.x.Key).ThenByDescending(p => p.order).Select(p => p.x))
         {
             lines.InsertRange(insertion.Key, insertion.Value);
             map.InsertEmptyLines(insertion.Key, insertion.Value.Length);
@@ -158,9 +158,9 @@ internal static class CssComments
     // The line at or after a rule's start that opens its block.
     private static int? OpeningLine(List<string> lines, int from)
     {
-        for (int l = from; l < lines.Count && l < from + 50; l++)
+        for (var l = from; l < lines.Count && l < from + 50; l++)
         {
-            string text = lines[l].TrimEnd();
+            var text = lines[l].TrimEnd();
             if (text.EndsWith("{", StringComparison.Ordinal))
             {
                 return l;
@@ -182,14 +182,14 @@ internal static class CssComments
     {
         while (i < css.Length)
         {
-            char c = css[i];
+            var c = css[i];
             if (c == '"' || c == '\'')
             {
                 i = SkipString(css, i);
             }
             else if (c == '/' && i + 1 < css.Length && css[i + 1] == '*')
             {
-                int close = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                var close = css.IndexOf("*/", i + 2, StringComparison.Ordinal);
                 i = close < 0 ? css.Length : close + 2;
             }
             else if (c == '(')
@@ -216,8 +216,8 @@ internal static class CssComments
     // Index just past the string starting at css[start].
     private static int SkipString(string css, int start)
     {
-        char quote = css[start];
-        for (int i = start + 1; i < css.Length; i++)
+        var quote = css[start];
+        for (var i = start + 1; i < css.Length; i++)
         {
             if (css[i] == '\\')
             {
@@ -235,10 +235,10 @@ internal static class CssComments
     // Index just past the parenthesis matching css[open].
     private static int SkipParentheses(string css, int open)
     {
-        int depth = 0;
-        for (int i = open; i < css.Length; i++)
+        var depth = 0;
+        for (var i = open; i < css.Length; i++)
         {
-            char c = css[i];
+            var c = css[i];
             if (c == '"' || c == '\'')
             {
                 i = SkipString(css, i) - 1;
@@ -259,7 +259,7 @@ internal static class CssComments
     // Moves to 'end', counting the line breaks on the way.
     private static int Skip(string css, int from, int end, ref int line, ref int lineStart)
     {
-        for (int i = from; i < end && i < css.Length; i++)
+        for (var i = from; i < end && i < css.Length; i++)
         {
             if (css[i] == '\n')
             {

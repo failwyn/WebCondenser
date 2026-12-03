@@ -23,7 +23,7 @@ internal sealed class InputMemory
     {
         try
         {
-            string file = FileFor(minFile);
+            var file = FileFor(minFile);
             return File.Exists(file) && string.Equals(File.ReadAllText(file), Describe(minFile, inputs), PathUtil.PathComparison);
         }
         catch (Exception ex) when (FileProblem.Is(ex))
@@ -54,11 +54,11 @@ internal sealed class InputMemory
     // Once per process: drops what is kept for minified files that are no longer there.
     private void Tidy()
     {
-        foreach (string file in Directory.GetFiles(_folder, "*.txt"))
+        foreach (var file in Directory.GetFiles(_folder, "*.txt"))
         {
             try
             {
-                string minFile = File.ReadLines(file).FirstOrDefault() ?? string.Empty;
+                var minFile = File.ReadLines(file).FirstOrDefault() ?? string.Empty;
                 if (minFile.Length == 0 || !File.Exists(minFile))
                 {
                     File.Delete(file);
@@ -72,8 +72,8 @@ internal sealed class InputMemory
 
     private string FileFor(string minFile)
     {
-        using SHA256 sha = SHA256.Create();
-        byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(minFile.ToUpperInvariant()));
+        using var sha = SHA256.Create();
+        var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(minFile.ToUpperInvariant()));
         return Path.Combine(_folder, BitConverter.ToString(hash, 0, 16).Replace("-", string.Empty) + ".txt");
     }
 }

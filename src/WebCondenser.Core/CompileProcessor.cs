@@ -88,7 +88,7 @@ public sealed class CompileProcessor
         files.Add(entry.OutputPath);
         if (entry.MinifiesOutput)
         {
-            string min = MinFile(entry);
+            var min = MinFile(entry);
             files.Add(min);
             if (entry.Minify.Gzip)
             {
@@ -103,7 +103,7 @@ public sealed class CompileProcessor
     public static IReadOnlyList<string> Clean(CompileEntry entry)
     {
         var deleted = new List<string>();
-        foreach (string file in GeneratedFiles(entry))
+        foreach (var file in GeneratedFiles(entry))
         {
             if (!File.Exists(file))
             {
@@ -134,14 +134,14 @@ public sealed class CompileProcessor
             return;
         }
 
-        string input = entry.InputPath;
+        var input = entry.InputPath;
         if (!File.Exists(input))
         {
             result.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.InputNotFound, $"Input file '{entry.InputFile}' was not found.", entry.ConfigFile));
             return;
         }
 
-        SassOptions options = SassOptions.FromEntry(entry, result.DiagnosticList);
+        var options = SassOptions.FromEntry(entry, result.DiagnosticList);
         if (!_options.Force && IsUpToDate(entry, options))
         {
             result.UpToDate = true;
@@ -159,7 +159,7 @@ public sealed class CompileProcessor
 
     private bool Compile(CompileEntry entry, SassOptions options, CompileResult result, CancellationToken cancellationToken)
     {
-        string? dart = _options.SassPath;
+        var dart = _options.SassPath;
         if (string.IsNullOrEmpty(dart) || !File.Exists(dart))
         {
             result.Add(new Diagnostic(
@@ -170,7 +170,7 @@ public sealed class CompileProcessor
             return false;
         }
 
-        string? lightning = options.AutoPrefix == null ? null : _options.LightningCssPath;
+        var lightning = options.AutoPrefix == null ? null : _options.LightningCssPath;
         if (options.AutoPrefix != null && (string.IsNullOrEmpty(lightning) || !File.Exists(lightning)))
         {
             result.Add(new Diagnostic(
@@ -183,8 +183,8 @@ public sealed class CompileProcessor
             return false;
         }
 
-        string output = entry.OutputPath;
-        string outputDirectory = Path.GetDirectoryName(output)!;
+        var output = entry.OutputPath;
+        var outputDirectory = Path.GetDirectoryName(output)!;
 
         // Beside the output, so the relative paths in the source map are right.
         string temp;
@@ -195,12 +195,12 @@ public sealed class CompileProcessor
         }
         else
         {
-            string folder = Path.Combine(_options.TempDirectory ?? Path.GetTempPath(), "WebCondenser");
+            var folder = Path.Combine(_options.TempDirectory ?? Path.GetTempPath(), "WebCondenser");
             Directory.CreateDirectory(folder);
             temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".css");
         }
 
-        string prefixed = temp + ".prefixed";
+        var prefixed = temp + ".prefixed";
         try
         {
             var runner = new SassRunner(dart!);
@@ -213,8 +213,8 @@ public sealed class CompileProcessor
             if (lightning == null)
             {
                 css = TextFile.Read(temp);
-                int map = options.SourceMap ? css.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal) : -1;
-                int end = map < 0 ? -1 : css.IndexOf("*/", map, StringComparison.Ordinal);
+                var map = options.SourceMap ? css.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal) : -1;
+                var end = map < 0 ? -1 : css.IndexOf("*/", map, StringComparison.Ordinal);
                 if (end >= 0)
                 {
                     css = css.Substring(0, map) + TemporaryMapFile.Replace(css.Substring(map, end + 2 - map), "$1$2", 1);
@@ -222,7 +222,7 @@ public sealed class CompileProcessor
             }
             else
             {
-                string? prefixedCss = Prefix(lightning, temp, prefixed, output, options, result, cancellationToken);
+                var prefixedCss = Prefix(lightning, temp, prefixed, output, options, result, cancellationToken);
                 if (prefixedCss == null)
                 {
                     return false;
@@ -241,7 +241,7 @@ public sealed class CompileProcessor
         }
         finally
         {
-            foreach (string file in new[] { temp, prefixed, prefixed + ".map" })
+            foreach (var file in new[] { temp, prefixed, prefixed + ".map" })
             {
                 try
                 {
@@ -257,9 +257,9 @@ public sealed class CompileProcessor
     // Adds the vendor prefixes to what Sass wrote, then puts back the comments and the way to the Sass files, which Lightning CSS drops.
     private static string? Prefix(string lightning, string temp, string prefixed, string output, SassOptions options, CompileResult result, CancellationToken cancellationToken)
     {
-        string compiled = TextFile.Read(temp);
+        var compiled = TextFile.Read(temp);
         SourceMap? origin = null;
-        int link = compiled.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal);
+        var link = compiled.LastIndexOf("/*# sourceMappingURL=data:", StringComparison.Ordinal);
         if (link >= 0)
         {
             try
@@ -276,59 +276,59 @@ public sealed class CompileProcessor
             File.WriteAllText(temp, compiled, new UTF8Encoding(false));
         }
 
-        string folder = Path.GetDirectoryName(temp)!;
+        var folder = Path.GetDirectoryName(temp)!;
         var runner = new LightningCssRunner(lightning);
         if (!runner.Prefix(Path.GetFileName(temp), Path.GetFileName(prefixed), options.AutoPrefix!, folder, output, result.DiagnosticList, cancellationToken))
         {
             return null;
         }
 
-        string css = TextFile.Read(prefixed);
-        int own = css.LastIndexOf("/*# sourceMappingURL=", StringComparison.Ordinal);
+        var css = TextFile.Read(prefixed);
+        var own = css.LastIndexOf("/*# sourceMappingURL=", StringComparison.Ordinal);
         if (own >= 0)
         {
             css = css.Substring(0, own).TrimEnd('\r', '\n') + "\n";
         }
 
         // Its map says where each rule came from, which is also where each comment belongs.
-        string mapFile = prefixed + ".map";
-        SourceMap step = File.Exists(mapFile) ? SourceMap.Parse(TextFile.Read(mapFile), folder) : new SourceMap();
+        var mapFile = prefixed + ".map";
+        var step = File.Exists(mapFile) ? SourceMap.Parse(TextFile.Read(mapFile), folder) : new SourceMap();
         css = CssComments.Restore(css, CssComments.Find(compiled), step);
         if (origin == null)
         {
             return css;
         }
 
-        SourceMap map = step.Through(origin);
+        var map = step.Through(origin);
         if (!options.EmbedSources)
         {
             map.Contents = null;
         }
 
-        string json = map.ToJson(Path.GetDirectoryName(output)!, Path.GetFileName(output), null);
+        var json = map.ToJson(Path.GetDirectoryName(output)!, Path.GetFileName(output), null);
         return css + "/*# sourceMappingURL=data:application/json;charset=utf-8;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + " */";
     }
 
     // The minified copy is an ordinary one-file bundle of the compiled stylesheet.
     private void Minify(CompileEntry entry, CompileResult result, CancellationToken cancellationToken)
     {
-        var bundle = new Bundle(entry.ConfigFile, entry.OutputFile, new[] { entry.OutputFile }, entry.Minify)
+        var bundle = new Bundle(entry.ConfigFile, entry.OutputFile, [entry.OutputFile], entry.Minify)
         {
             Utf8Identifier = entry.OutputUtf8Identifier,
         };
 
         // A warning in the settings file belongs to the project, not to each stylesheet.
-        ProjectSettings settings = ProjectSettings.Load(bundle.BaseDirectory);
-        BundleResult minified = settings.HasErrors
+        var settings = ProjectSettings.Load(bundle.BaseDirectory);
+        var minified = settings.HasErrors
             ? _minifier.Process(bundle, cancellationToken)
             : _minifier.Process(bundle, settings, cancellationToken);
         result.DiagnosticList.AddRange(minified.Diagnostics);
-        foreach (string file in minified.WrittenFiles)
+        foreach (var file in minified.WrittenFiles)
         {
             result.AddFile(file, true);
         }
 
-        foreach (string file in minified.UnchangedFiles)
+        foreach (var file in minified.UnchangedFiles)
         {
             result.AddFile(file, false);
         }
@@ -336,27 +336,27 @@ public sealed class CompileProcessor
 
     private static bool IsUpToDate(CompileEntry entry, SassOptions options)
     {
-        string output = entry.OutputPath;
+        var output = entry.OutputPath;
         if (!File.Exists(output))
         {
             return false;
         }
 
-        DateTime written = File.GetLastWriteTimeUtc(output);
-        string directory = entry.BaseDirectory;
+        var written = File.GetLastWriteTimeUtc(output);
+        var directory = entry.BaseDirectory;
         string[] settings =
-        {
+        [
             entry.ConfigFile,
             Path.Combine(directory, CompileConfig.DefaultsFileName),
             Path.Combine(directory, ProjectSettings.FileName),
-        };
+        ];
         if (settings.Any(f => File.Exists(f) && File.GetLastWriteTimeUtc(f) >= written))
         {
             return false;
         }
 
-        IEnumerable<string> loadPaths = options.LoadPaths.Select(p => PathUtil.Resolve(directory, p));
-        HashSet<string> files = SassDependencies.Resolve(entry.InputPath, loadPaths, out bool complete);
+        var loadPaths = options.LoadPaths.Select(p => PathUtil.Resolve(directory, p));
+        var files = SassDependencies.Resolve(entry.InputPath, loadPaths, out var complete);
 
         // A reference that could not be followed might hide a newer file.
         return complete && files.All(f => File.GetLastWriteTimeUtc(f) < written);

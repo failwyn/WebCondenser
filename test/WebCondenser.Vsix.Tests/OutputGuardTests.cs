@@ -27,7 +27,7 @@ public class OutputGuardTests
     public void A_file_is_inside_only_below_one_of_the_folders()
     {
         using var temp = new TempDir();
-        string[] folders = { temp.File("sln/app"), temp.File("sln") };
+        string[] folders = [temp.File("sln/app"), temp.File("sln")];
 
         Assert.IsTrue(OutputGuard.IsInside(temp.File("sln/app/wwwroot/site.min.js"), folders));
         Assert.IsTrue(OutputGuard.IsInside(temp.File("sln/other/wwwroot/site.js"), folders));
@@ -43,7 +43,7 @@ public class OutputGuardTests
         using var temp = new TempDir();
         Directory.CreateDirectory(temp.File("sln/app"));
         Directory.CreateDirectory(temp.File("outside"));
-        string link = temp.File("sln/app/link");
+        var link = temp.File("sln/app/link");
         try
         {
             Directory.CreateSymbolicLink(link, temp.File("outside"));
@@ -55,8 +55,8 @@ public class OutputGuardTests
 
         try
         {
-            Assert.IsFalse(OutputGuard.IsInside(Path.Combine(link, "x.cmd"), new[] { temp.File("sln/app") }));
-            Assert.IsTrue(OutputGuard.IsInside(Path.Combine(link, "x.cmd"), new[] { link }), "approved by name, the folder is allowed");
+            Assert.IsFalse(OutputGuard.IsInside(Path.Combine(link, "x.cmd"), [temp.File("sln/app")]));
+            Assert.IsTrue(OutputGuard.IsInside(Path.Combine(link, "x.cmd"), [link]), "approved by name, the folder is allowed");
         }
         finally
         {
@@ -68,10 +68,10 @@ public class OutputGuardTests
     public async Task Outputs_in_the_project_or_elsewhere_in_the_solution_need_no_question()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "wwwroot/js/all.js", "../other/wwwroot/js/all.js");
+        var app = NewProject(temp, "wwwroot/js/all.js", "../other/wwwroot/js/all.js");
         var prompt = new FakePrompt();
 
-        Func<string, bool> allowed = await NewGuard(temp, prompt, new FakeLog()).ForAsync(app, app, ask: true, default);
+        var allowed = await NewGuard(temp, prompt, new FakeLog()).ForAsync(app, app, ask: true, default);
 
         Assert.IsEmpty(prompt.Asked);
         Assert.IsTrue(allowed(temp.File("sln/app/wwwroot/js/all.js")));
@@ -83,13 +83,13 @@ public class OutputGuardTests
     public async Task A_folder_outside_is_asked_about_once_and_a_no_lasts_for_the_session()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "../../outside/all.js", "../../outside/other.js", "wwwroot/all.js");
+        var app = NewProject(temp, "../../outside/all.js", "../../outside/other.js", "wwwroot/all.js");
         var prompt = new FakePrompt { Answer = false };
         var log = new FakeLog();
-        OutputGuard guard = NewGuard(temp, prompt, log);
+        var guard = NewGuard(temp, prompt, log);
 
-        Func<string, bool> first = await guard.ForAsync(app, app, ask: true, default);
-        Func<string, bool> second = await guard.ForAsync(app, app, ask: true, default);
+        var first = await guard.ForAsync(app, app, ask: true, default);
+        var second = await guard.ForAsync(app, app, ask: true, default);
 
         Assert.HasCount(1, prompt.Asked, "one question for the folder, however many files go there and however often it is built");
         StringAssert.Contains(prompt.Asked[0], temp.File("outside"));
@@ -105,19 +105,19 @@ public class OutputGuardTests
     public async Task A_yes_is_kept_in_the_settings_file_and_is_not_asked_for_again()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "../../outside/all.js");
+        var app = NewProject(temp, "../../outside/all.js");
         temp.Write("user/settings.json", "{ \"offline\": true }");
         var prompt = new FakePrompt { Answer = true };
         var log = new FakeLog();
 
-        Func<string, bool> allowed = await NewGuard(temp, prompt, log).ForAsync(app, app, ask: true, default);
-        Func<string, bool> later = await NewGuard(temp, prompt, new FakeLog()).ForAsync(app, app, ask: true, default);
+        var allowed = await NewGuard(temp, prompt, log).ForAsync(app, app, ask: true, default);
+        var later = await NewGuard(temp, prompt, new FakeLog()).ForAsync(app, app, ask: true, default);
 
         Assert.HasCount(1, prompt.Asked, "a guard started afterwards reads the answer from the file");
         Assert.IsTrue(allowed(temp.File("outside/all.js")));
         Assert.IsTrue(later(temp.File("outside/all.js")));
         Assert.IsFalse(later(temp.File("outside-too/all.js")));
-        UserSettings saved = UserSettings.Load(temp.File("user/settings.json"));
+        var saved = UserSettings.Load(temp.File("user/settings.json"));
         CollectionAssert.AreEqual(new[] { temp.File("outside") }, saved.OutputFolders);
         Assert.IsTrue(saved.Offline, "what else the file held is kept");
         Assert.AreEqual(1, log.Count("kept in " + temp.File("user/settings.json")));
@@ -127,10 +127,10 @@ public class OutputGuardTests
     public async Task A_clean_never_asks()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "../../outside/all.js");
+        var app = NewProject(temp, "../../outside/all.js");
         var prompt = new FakePrompt { Answer = true };
 
-        Func<string, bool> allowed = await NewGuard(temp, prompt, new FakeLog()).ForAsync(app, app, ask: false, default);
+        var allowed = await NewGuard(temp, prompt, new FakeLog()).ForAsync(app, app, ask: false, default);
 
         Assert.IsEmpty(prompt.Asked);
         Assert.IsFalse(allowed(temp.File("outside/all.js")));
@@ -140,13 +140,13 @@ public class OutputGuardTests
     public async Task With_a_settings_file_that_cannot_be_read_a_yes_lasts_for_the_session()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "../../outside/all.js");
+        var app = NewProject(temp, "../../outside/all.js");
         temp.Write("user/settings.json", "{ this is not JSON");
         var prompt = new FakePrompt { Answer = true };
         var log = new FakeLog();
-        OutputGuard guard = NewGuard(temp, prompt, log);
+        var guard = NewGuard(temp, prompt, log);
 
-        Func<string, bool> allowed = await guard.ForAsync(app, app, ask: true, default);
+        var allowed = await guard.ForAsync(app, app, ask: true, default);
         await guard.ForAsync(app, app, ask: true, default);
 
         Assert.HasCount(1, prompt.Asked);

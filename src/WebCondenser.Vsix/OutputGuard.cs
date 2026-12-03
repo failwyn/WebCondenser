@@ -34,7 +34,7 @@ internal sealed class OutputGuard
     public async Task<Func<string, bool>> ForAsync(string path, string directory, bool ask, CancellationToken cancellationToken)
     {
         var folders = new List<string> { directory };
-        string? solution = await _solution.GetDirectoryAsync(cancellationToken).ConfigureAwait(false);
+        var solution = await _solution.GetDirectoryAsync(cancellationToken).ConfigureAwait(false);
         if (solution != null && Path.IsPathFullyQualified(solution))
         {
             folders.Add(solution);
@@ -48,7 +48,7 @@ internal sealed class OutputGuard
 
         if (ask)
         {
-            foreach (string folder in Outside(path, folders))
+            foreach (var folder in Outside(path, folders))
             {
                 if (await ApproveAsync(Path.GetFileName(directory), folder, cancellationToken).ConfigureAwait(false))
                 {
@@ -63,11 +63,11 @@ internal sealed class OutputGuard
     // True when the file is below one of the folders with no link on the way down.
     internal static bool IsInside(string file, IEnumerable<string> folders)
     {
-        string full = Path.GetFullPath(file);
-        foreach (string folder in folders)
+        var full = Path.GetFullPath(file);
+        foreach (var folder in folders)
         {
-            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
             if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !CrossesLink(root, full))
             {
                 return true;
@@ -80,7 +80,7 @@ internal sealed class OutputGuard
     // A link below the root could lead out of it.
     private static bool CrossesLink(string root, string file)
     {
-        for (string? current = file; current != null && current.Length > root.Length; current = Path.GetDirectoryName(current))
+        for (var current = file; current != null && current.Length > root.Length; current = Path.GetDirectoryName(current))
         {
             try
             {
@@ -112,7 +112,7 @@ internal sealed class OutputGuard
         }
         catch (Exception ex) when (FileProblem.IsOrBadPath(ex))
         {
-            return new List<string>();
+            return [];
         }
     }
 
@@ -127,7 +127,7 @@ internal sealed class OutputGuard
             }
         }
 
-        bool approved = await _prompt.ConfirmAsync(
+        var approved = await _prompt.ConfirmAsync(
             $"{project} is set up to write files outside its own folder and its solution's, into:\n\n{folder}\n\n" +
             "A project could use this to put files anywhere on this computer. Let WebCondenser write to this folder?",
             cancellationToken).ConfigureAwait(false);
@@ -143,7 +143,7 @@ internal sealed class OutputGuard
             return false;
         }
 
-        bool kept = Remember(folder);
+        var kept = Remember(folder);
         _log.Write($"[{project}] allowed to write to {folder}" + (kept ? $"; kept in {_settingsFile}" : " until Visual Studio closes"));
         return true;
     }
@@ -158,7 +158,7 @@ internal sealed class OutputGuard
 
         try
         {
-            UserSettings user = UserSettings.Load(_settingsFile);
+            var user = UserSettings.Load(_settingsFile);
             if (user.HasErrors)
             {
                 return false;

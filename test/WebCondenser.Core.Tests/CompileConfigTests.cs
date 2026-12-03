@@ -40,16 +40,16 @@ public class CompileConfigTests
     public void Entries_and_their_defaults_are_read()
     {
         using var temp = new TempDir();
-        string legacy = temp.Write("compilerconfig.json", Legacy);
+        var legacy = temp.Write("compilerconfig.json", Legacy);
         temp.Write("compilerconfig.json.defaults", Defaults);
 
-        CompileConfigResult result = CompileConfig.LoadProject(temp.Path);
+        var result = CompileConfig.LoadProject(temp.Path);
 
         Assert.IsTrue(result.Success);
         Assert.AreEqual(legacy, result.SourceFile);
         Assert.HasCount(2, result.Entries);
 
-        CompileEntry first = result.Entries[0];
+        var first = result.Entries[0];
         Assert.AreEqual(temp.File("Styles/site.scss"), first.InputPath);
         Assert.AreEqual(temp.File("wwwroot/css/site.css"), first.OutputPath);
         Assert.IsTrue(first.IsSass);
@@ -60,7 +60,7 @@ public class CompileConfigTests
         Assert.IsTrue(first.OutputUtf8Identifier);
         Assert.IsTrue(first.IncludeInProject);
 
-        CompileEntry second = result.Entries[1];
+        var second = result.Entries[1];
         Assert.IsTrue(second.Minify.Enabled);
         Assert.AreEqual("False", second.GetOption("sourceMap"));
     }
@@ -71,7 +71,7 @@ public class CompileConfigTests
         using var temp = new TempDir();
         temp.Write("compilerconfig.json", Legacy);
 
-        CompileEntry second = CompileConfig.LoadProject(temp.Path).Entries[1];
+        var second = CompileConfig.LoadProject(temp.Path).Entries[1];
 
         Assert.IsTrue(second.Minify.Enabled);
         Assert.IsNull(second.GetOption("style"));
@@ -84,13 +84,13 @@ public class CompileConfigTests
     public void The_combined_file_wins_and_reports_the_ignored_one()
     {
         using var temp = new TempDir();
-        string legacy = temp.Write("compilerconfig.json", Legacy);
-        string combined = temp.Write("webcondenser.json", @"{
+        var legacy = temp.Write("compilerconfig.json", Legacy);
+        var combined = temp.Write("webcondenser.json", @"{
   ""compile"": [ { ""outputFile"": ""css/new.css"", ""inputFile"": ""scss/new.scss"" } ],
   ""compileDefaults"": { ""minifiers"": { ""css"": { ""enabled"": false } } }
 }");
 
-        CompileConfigResult result = CompileConfig.LoadProject(temp.Path);
+        var result = CompileConfig.LoadProject(temp.Path);
 
         Assert.AreEqual(combined, result.SourceFile);
         Assert.AreEqual("css/new.css", result.Entries.Single().OutputFile);
@@ -107,7 +107,7 @@ public class CompileConfigTests
         temp.Write("compilerconfig.json.defaults", Defaults);
         temp.Write("webcondenser.json", @"{ ""compile"": [ { ""outputFile"": ""css/new.css"", ""inputFile"": ""scss/new.scss"" } ] }");
 
-        CompileEntry entry = CompileConfig.LoadProject(temp.Path).Entries.Single();
+        var entry = CompileConfig.LoadProject(temp.Path).Entries.Single();
 
         Assert.AreEqual("compressed", entry.GetOption("style"));
         Assert.IsTrue(entry.Minify.Gzip);
@@ -118,7 +118,7 @@ public class CompileConfigTests
     {
         using var temp = new TempDir();
 
-        CompileConfigResult result = CompileConfig.LoadProject(temp.Path);
+        var result = CompileConfig.LoadProject(temp.Path);
 
         Assert.IsTrue(result.Success);
         Assert.IsNull(result.SourceFile);
@@ -131,7 +131,7 @@ public class CompileConfigTests
         using var temp = new TempDir();
         temp.Write("compilerconfig.json", @"[ { ""outputFile"": ""a.css"" }, { ""inputFile"": ""b.scss"" }, { ""outputFile"": ""c.css"", ""inputFile"": ""c.scss"" } ]");
 
-        CompileConfigResult result = CompileConfig.LoadProject(temp.Path);
+        var result = CompileConfig.LoadProject(temp.Path);
 
         Assert.IsFalse(result.Success);
         Assert.HasCount(1, result.Entries);
@@ -142,7 +142,7 @@ public class CompileConfigTests
     [TestMethod]
     public void Options_become_sass_flags()
     {
-        string config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
+        var config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
         var entry = new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?>
         {
             ["sourceMap"] = true,
@@ -166,10 +166,10 @@ public class CompileConfigTests
     [TestMethod]
     public void A_source_map_embeds_its_sources_and_uses_relative_paths_by_default()
     {
-        string config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
+        var config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
 
-        string[] fromOption = Arguments(new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?> { ["sourceMap"] = true }));
-        string[] fromEntry = Arguments(new CompileEntry(config, "a.scss", "a.css", sourceMap: true));
+        var fromOption = Arguments(new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?> { ["sourceMap"] = true }));
+        var fromEntry = Arguments(new CompileEntry(config, "a.scss", "a.css", sourceMap: true));
 
         CollectionAssert.AreEqual(new[] { "--embed-source-map", "--source-map-urls=relative", "--embed-sources" }, fromOption.Take(3).ToArray());
         CollectionAssert.AreEqual(fromOption, fromEntry);
@@ -178,7 +178,7 @@ public class CompileConfigTests
     [TestMethod]
     public void Only_the_entry_itself_turns_url_rewriting_off()
     {
-        string config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
+        var config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
         var defaults = new Dictionary<string, object?> { ["relativeUrls"] = false };
 
         Assert.IsTrue(SassOptions.FromEntry(new CompileEntry(config, "a.scss", "a.css", defaultOptions: defaults), null).RelativeUrls);
@@ -188,11 +188,11 @@ public class CompileConfigTests
     [TestMethod]
     public void Options_that_cannot_be_honoured_produce_warnings()
     {
-        string config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
+        var config = Path.Combine(Path.GetTempPath(), "wc-compile", "compilerconfig.json");
         var entry = new CompileEntry(config, "a.scss", "a.css", options: new Dictionary<string, object?> { ["autoPrefix"] = " last 2 versions ", ["style"] = "nested" });
         var diagnostics = new List<Diagnostic>();
 
-        string[] arguments = Arguments(entry, diagnostics);
+        var arguments = Arguments(entry, diagnostics);
 
         Assert.HasCount(1, diagnostics);
         Assert.IsTrue(diagnostics.All(d => d.Severity == DiagnosticSeverity.Warning && d.Code == DiagnosticCodes.OptionNotSupported));
@@ -205,9 +205,9 @@ public class CompileConfigTests
     public void A_sass_error_is_parsed_with_the_file_it_happened_in()
     {
         const string Log = "Error: 1px and 1em have incompatible units.\n  ,\n1 | .b { width: 1px + 1em; }\n  |             ^^^^^^^^^\n  '\n  src\\parts\\_bad.scss 1:13  @use\n  src\\uses-bad.scss 1:1     root stylesheet\n";
-        string cwd = Path.Combine(Path.GetTempPath(), "wc-compile");
+        var cwd = Path.Combine(Path.GetTempPath(), "wc-compile");
 
-        Diagnostic error = SassRunner.ParseError(Log, cwd, Path.Combine(cwd, "src", "uses-bad.scss"), 65);
+        var error = SassRunner.ParseError(Log, cwd, Path.Combine(cwd, "src", "uses-bad.scss"), 65);
 
         Assert.AreEqual(DiagnosticSeverity.Error, error.Severity);
         Assert.AreEqual("1px and 1em have incompatible units.", error.Message);
@@ -219,9 +219,9 @@ public class CompileConfigTests
     [TestMethod]
     public void Output_that_is_not_an_error_report_is_passed_on_as_the_message()
     {
-        string input = Path.Combine(Path.GetTempPath(), "wc-compile", "a.scss");
+        var input = Path.Combine(Path.GetTempPath(), "wc-compile", "a.scss");
 
-        Diagnostic error = SassRunner.ParseError("Something unexpected happened.\n", Path.GetTempPath(), input, 70);
+        var error = SassRunner.ParseError("Something unexpected happened.\n", Path.GetTempPath(), input, 70);
 
         Assert.AreEqual("Something unexpected happened.", error.Message);
         Assert.AreEqual(input, error.File);
@@ -232,14 +232,14 @@ public class CompileConfigTests
     public void Dependencies_follow_use_forward_and_import()
     {
         using var temp = new TempDir();
-        string root = temp.Write("scss/site.scss", "@use 'sass:math';\n@use \"parts/colors\" as c with ($brand: \"x\");\n@import 'legacy', \"more/extra.scss\";\n// @use 'commented-out';\n/* @import 'also-commented'; */\n@import url(plain.css);\n");
-        string colors = temp.Write("scss/parts/_colors.scss", "@forward 'tokens';\n");
-        string tokens = temp.Write("scss/parts/tokens/_index.scss", "$a: 1;\n");
-        string legacy = temp.Write("scss/_legacy.scss", "@include meta.load-css('loaded');\n");
-        string loaded = temp.Write("shared/_loaded.scss", ".x { y: z }\n");
-        string extra = temp.Write("scss/more/extra.scss", ".e { f: g }\n");
+        var root = temp.Write("scss/site.scss", "@use 'sass:math';\n@use \"parts/colors\" as c with ($brand: \"x\");\n@import 'legacy', \"more/extra.scss\";\n// @use 'commented-out';\n/* @import 'also-commented'; */\n@import url(plain.css);\n");
+        var colors = temp.Write("scss/parts/_colors.scss", "@forward 'tokens';\n");
+        var tokens = temp.Write("scss/parts/tokens/_index.scss", "$a: 1;\n");
+        var legacy = temp.Write("scss/_legacy.scss", "@include meta.load-css('loaded');\n");
+        var loaded = temp.Write("shared/_loaded.scss", ".x { y: z }\n");
+        var extra = temp.Write("scss/more/extra.scss", ".e { f: g }\n");
 
-        HashSet<string> files = SassDependencies.Resolve(root, new[] { temp.File("shared") }, out bool complete);
+        var files = SassDependencies.Resolve(root, [temp.File("shared")], out var complete);
 
         Assert.IsTrue(complete);
         CollectionAssert.AreEquivalent(new[] { root, colors, tokens, legacy, loaded, extra }, files.ToArray());
@@ -249,11 +249,11 @@ public class CompileConfigTests
     public void A_reference_that_cannot_be_followed_is_reported_as_incomplete()
     {
         using var temp = new TempDir();
-        string missing = temp.Write("a.scss", "@use 'not-there';\n");
-        string computed = temp.Write("b.scss", "$name: 'x';\n@import \"theme-#{$name}\";\n");
+        var missing = temp.Write("a.scss", "@use 'not-there';\n");
+        var computed = temp.Write("b.scss", "$name: 'x';\n@import \"theme-#{$name}\";\n");
 
-        SassDependencies.Resolve(missing, new string[0], out bool missingComplete);
-        SassDependencies.Resolve(computed, new string[0], out bool computedComplete);
+        SassDependencies.Resolve(missing, [], out var missingComplete);
+        SassDependencies.Resolve(computed, [], out var computedComplete);
 
         Assert.IsFalse(missingComplete);
         Assert.IsFalse(computedComplete);
@@ -262,7 +262,7 @@ public class CompileConfigTests
     [TestMethod]
     public void Only_files_below_the_engine_folder_are_taken_from_an_archive()
     {
-        byte[] tarball = TarBuilder.Create(
+        var tarball = TarBuilder.Create(
             ("package/package.json", Encoding.ASCII.GetBytes("{}")),
             ("package/dart-sass/sass.bat", Encoding.ASCII.GetBytes("bat")),
             ("package/dart-sass/src/dart.exe", Encoding.ASCII.GetBytes("dart")),
@@ -270,7 +270,7 @@ public class CompileConfigTests
             ("package/dart-sass/../escape.exe", Encoding.ASCII.GetBytes("bad")),
             ("package/dart-sass/C:/absolute.exe", Encoding.ASCII.GetBytes("bad")));
 
-        Dictionary<string, byte[]> files = TarReader.ExtractFiles(tarball, "package/dart-sass/", 1 << 20);
+        var files = TarReader.ExtractFiles(tarball, "package/dart-sass/", 1 << 20);
 
         CollectionAssert.AreEquivalent(new[] { "sass.bat", "src/dart.exe", "src/sass.snapshot" }, files.Keys.ToArray());
         Assert.AreEqual("snapshot", Encoding.ASCII.GetString(files["src/sass.snapshot"]));
@@ -281,17 +281,17 @@ public class CompileConfigTests
     public async Task Sass_is_downloaded_as_a_folder_and_found_again_in_the_cache()
     {
         using var temp = new TempDir();
-        byte[] tarball = TarBuilder.Create(
+        var tarball = TarBuilder.Create(
             ("package/dart-sass/sass.bat", Encoding.ASCII.GetBytes("bat")),
             ("package/dart-sass/src/dart.exe", Encoding.ASCII.GetBytes("dart")),
             ("package/dart-sass/src/sass.snapshot", Encoding.ASCII.GetBytes("snapshot")));
         string integrity;
-        using (SHA512 sha = SHA512.Create())
+        using (var sha = SHA512.Create())
         {
             integrity = "sha512-" + System.Convert.ToBase64String(sha.ComputeHash(tarball));
         }
 
-        var manifest = new EngineManifest(new[] { new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineInfo.Of(EngineKind.Sass).PackageName(Rid), integrity) });
+        var manifest = new EngineManifest([new EngineRelease(EngineKind.Sass, "9.9.9", Rid, EngineInfo.Of(EngineKind.Sass).PackageName(Rid), integrity)]);
         var requested = new List<string>();
         var options = new EngineResolverOptions
         {
@@ -304,14 +304,14 @@ public class CompileConfigTests
         };
         var resolver = new EngineResolver(options, manifest);
 
-        EngineLocation first = await resolver.ResolveAsync(EngineKind.Sass, requestedVersion: "9.9.9");
-        EngineLocation second = await resolver.ResolveAsync(EngineKind.Sass, requestedVersion: "9.9.9");
+        var first = await resolver.ResolveAsync(EngineKind.Sass, requestedVersion: "9.9.9");
+        var second = await resolver.ResolveAsync(EngineKind.Sass, requestedVersion: "9.9.9");
 
         Assert.AreEqual(EngineSource.Download, first.Source);
         Assert.AreEqual(temp.File($"cache/sass/9.9.9/{Rid}/src/dart.exe"), first.Path);
         Assert.AreEqual("snapshot", temp.Read($"cache/sass/9.9.9/{Rid}/src/sass.snapshot"));
         Assert.AreEqual(EngineSource.Cache, second.Source);
-        string package = EngineInfo.Of(EngineKind.Sass).PackageName(Rid);
+        var package = EngineInfo.Of(EngineKind.Sass).PackageName(Rid);
         CollectionAssert.AreEqual(new[] { $"https://registry.npmjs.org/{package}/-/{package}-9.9.9.tgz" }, requested);
     }
 
@@ -325,7 +325,7 @@ public class CompileConfigTests
         await Assert.ThrowsExactlyAsync<EngineResolutionException>(() => new EngineResolver(options).ResolveAsync(EngineKind.Sass));
 
         temp.Write($"cache/sass/1.108.2/{Rid}/src/sass.snapshot", "x");
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Sass);
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Sass);
         Assert.AreEqual(EngineSource.Cache, location.Source);
     }
 
@@ -334,11 +334,11 @@ public class CompileConfigTests
     {
         using var temp = new TempDir();
         temp.Write("app/webcondenser.json", @"{ ""engines"": { ""sass"": ""1.104.1"" } }");
-        string pinned = temp.Write($"cache/sass/1.104.1/{Rid}/src/dart.exe", "x");
+        var pinned = temp.Write($"cache/sass/1.104.1/{Rid}/src/dart.exe", "x");
         temp.Write($"cache/sass/1.104.1/{Rid}/src/sass.snapshot", "x");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Sass, temp.File("app"));
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Sass, temp.File("app"));
 
         Assert.AreEqual(pinned, location.Path);
         Assert.AreEqual("1.104.1", location.Version);

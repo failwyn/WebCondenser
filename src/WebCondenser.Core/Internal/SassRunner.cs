@@ -36,7 +36,7 @@ internal sealed class SassRunner
         CancellationToken cancellationToken)
     {
         var command = new StringBuilder(ProcessRunner.Quote(_snapshot));
-        foreach (string argument in arguments)
+        foreach (var argument in arguments)
         {
             command.Append(' ').Append(ProcessRunner.Quote(argument));
         }
@@ -66,12 +66,12 @@ internal sealed class SassRunner
     // Sass prints "Error: message", a code excerpt, then one "file line:column" line per stack frame.
     internal static Diagnostic ParseError(string log, string workingDirectory, string input, int exitCode)
     {
-        string[] lines = log.Replace("\r\n", "\n").Split('\n');
+        var lines = log.Replace("\r\n", "\n").Split('\n');
         string? message = null;
-        string file = input;
+        var file = input;
         int line = 0, column = 0;
 
-        foreach (string text in lines)
+        foreach (var text in lines)
         {
             if (message == null)
             {
@@ -83,7 +83,7 @@ internal sealed class SassRunner
                 continue;
             }
 
-            Match match = Location.Match(text);
+            var match = Location.Match(text);
             if (match.Success)
             {
                 file = Resolve(workingDirectory, match.Groups[1].Value);
@@ -95,7 +95,7 @@ internal sealed class SassRunner
 
         if (message == null)
         {
-            string detail = log.Trim();
+            var detail = log.Trim();
             message = detail.Length > 0 ? detail : $"Sass exited with code {exitCode}.";
         }
 

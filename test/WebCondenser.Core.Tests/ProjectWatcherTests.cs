@@ -35,7 +35,7 @@ public class ProjectWatcherTests
     private sealed class Recorder
     {
         private readonly object _gate = new object();
-        private readonly List<string[]> _builds = new List<string[]>();
+        private readonly List<string[]> _builds = [];
 
         public Func<Task>? During { get; set; }
 
@@ -94,9 +94,9 @@ public class ProjectWatcherTests
     [TestMethod]
     public void The_outputs_of_a_project_are_what_its_config_says_a_build_writes()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
 
-        string[] outputs = ProjectProcessor.Outputs(temp.Path).ToArray();
+        var outputs = ProjectProcessor.Outputs(temp.Path).ToArray();
 
         CollectionAssert.AreEquivalent(
             new[]
@@ -113,15 +113,15 @@ public class ProjectWatcherTests
     [TestMethod]
     public void Only_sources_and_config_files_of_the_project_count()
     {
-        using TempDir temp = NewProject();
-        using ProjectWatcher watcher = NewWatcher(temp, new Recorder());
+        using var temp = NewProject();
+        using var watcher = NewWatcher(temp, new Recorder());
 
-        foreach (string file in new[] { "scss/site.scss", "scss/parts/_new.scss", "js/one.js", "js/single.js", "js/added.mjs", "bundleconfig.json", "compilerconfig.json.defaults", "webcondenser.json" })
+        foreach (var file in new[] { "scss/site.scss", "scss/parts/_new.scss", "js/one.js", "js/single.js", "js/added.mjs", "bundleconfig.json", "compilerconfig.json.defaults", "webcondenser.json" })
         {
             Assert.IsTrue(watcher.IsRelevant(temp.File(file)), file);
         }
 
-        foreach (string file in new[]
+        foreach (var file in new[]
         {
             "css/site.css", "css/site.min.css", "js/all.js", "js/all.min.js", "js/all.min.js.map", "css/all.min.css",
             "node_modules/lib/index.js", "obj/Debug/a.js", "bin/x.css", ".git/hooks/a.js", "js/notes.txt", "Views/Home.cshtml",
@@ -137,8 +137,8 @@ public class ProjectWatcherTests
     [TestMethod]
     public void A_config_that_cannot_be_read_does_not_stop_the_watcher()
     {
-        using TempDir temp = NewProject();
-        using ProjectWatcher watcher = NewWatcher(temp, new Recorder());
+        using var temp = NewProject();
+        using var watcher = NewWatcher(temp, new Recorder());
 
         temp.Write("bundleconfig.json", @"[ { ""outputFileName"": ""js/all.js"", ""inputFiles"": [ ""js/[z-a]*.js"" ] } ]");
         Assert.IsTrue(watcher.IsRelevant(temp.File("bundleconfig.json")));
@@ -152,9 +152,9 @@ public class ProjectWatcherTests
     [TestMethod]
     public void A_burst_of_changes_asks_for_one_build()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var recorder = new Recorder();
-        using ProjectWatcher watcher = NewWatcher(temp, recorder);
+        using var watcher = NewWatcher(temp, recorder);
 
         watcher.Notify(temp.File("js/one.js"));
         watcher.Notify(temp.File("js/two.js"));
@@ -170,9 +170,9 @@ public class ProjectWatcherTests
     [TestMethod]
     public void Changes_to_outputs_ask_for_nothing()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var recorder = new Recorder();
-        using ProjectWatcher watcher = NewWatcher(temp, recorder);
+        using var watcher = NewWatcher(temp, recorder);
 
         watcher.Notify(temp.File("css/site.css"));
         watcher.Notify(temp.File("js/all.min.js"));
@@ -185,10 +185,10 @@ public class ProjectWatcherTests
     [TestMethod]
     public void A_change_made_while_building_gets_a_build_of_its_own()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var release = new TaskCompletionSource<bool>();
         var recorder = new Recorder { During = () => release.Task };
-        using ProjectWatcher watcher = NewWatcher(temp, recorder);
+        using var watcher = NewWatcher(temp, recorder);
 
         watcher.Notify(temp.File("js/one.js"));
         Assert.IsTrue(WaitFor(() => recorder.Count == 1));
@@ -206,9 +206,9 @@ public class ProjectWatcherTests
     [TestMethod]
     public void A_file_written_to_disk_is_noticed()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var recorder = new Recorder();
-        using ProjectWatcher watcher = NewWatcher(temp, recorder);
+        using var watcher = NewWatcher(temp, recorder);
         watcher.Start();
 
         temp.Write("scss/site.scss", ".a { color: blue; }\n");
@@ -220,9 +220,9 @@ public class ProjectWatcherTests
     [TestMethod]
     public void A_config_change_is_noticed_and_redefines_the_outputs()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var recorder = new Recorder();
-        using ProjectWatcher watcher = NewWatcher(temp, recorder);
+        using var watcher = NewWatcher(temp, recorder);
         Assert.IsFalse(watcher.IsRelevant(temp.File("js/all.js")));
 
         temp.Write("bundleconfig.json", "[]");
@@ -235,10 +235,10 @@ public class ProjectWatcherTests
     [TestMethod]
     public void A_failing_build_is_reported_and_watching_goes_on()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var errors = new List<Exception>();
         var recorder = new Recorder { During = () => throw new InvalidOperationException("boom") };
-        using ProjectWatcher watcher = NewWatcher(temp, recorder, errors.Add);
+        using var watcher = NewWatcher(temp, recorder, errors.Add);
 
         watcher.Notify(temp.File("js/one.js"));
         Assert.IsTrue(WaitFor(() => errors.Count == 1));
@@ -252,9 +252,9 @@ public class ProjectWatcherTests
     [TestMethod]
     public void Nothing_is_asked_for_after_dispose()
     {
-        using TempDir temp = NewProject();
+        using var temp = NewProject();
         var recorder = new Recorder();
-        ProjectWatcher watcher = NewWatcher(temp, recorder);
+        var watcher = NewWatcher(temp, recorder);
         watcher.Start();
 
         watcher.Dispose();

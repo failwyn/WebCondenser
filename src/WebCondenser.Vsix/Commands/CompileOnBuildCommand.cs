@@ -33,19 +33,19 @@ internal sealed class CompileOnBuildCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        string? selected = await Selection.GetPathAsync(context, cancellationToken);
-        string? project = selected == null ? null : ProjectFileOf(selected, await _watcher.GetProjectFilesAsync(cancellationToken));
+        var selected = await Selection.GetPathAsync(context, cancellationToken);
+        var project = selected == null ? null : ProjectFileOf(selected, await _watcher.GetProjectFilesAsync(cancellationToken));
         if (project == null)
         {
             await SayAsync("Select a project, or a file in one, to turn Compile on Build on for it.", cancellationToken);
             return;
         }
 
-        string name = Path.GetFileNameWithoutExtension(project);
+        var name = Path.GetFileNameWithoutExtension(project);
         try
         {
             // Visual Studio also knows of a reference made in a shared props file; the files know of one it has not loaded.
-            string? present = await FindReferenceAsync(project, cancellationToken) ?? ProjectPackageEditor.FindReference(project, BuildPackage.Id);
+            var present = await FindReferenceAsync(project, cancellationToken) ?? ProjectPackageEditor.FindReference(project, BuildPackage.Id);
             if (present != null)
             {
                 await SayAsync($"Compile on Build is already on for {name}: it references {(BuildPackage.Id + " " + present).TrimEnd()}.", cancellationToken);
@@ -71,9 +71,9 @@ internal sealed class CompileOnBuildCommand : Command
     // An SDK-style project: the reference is written into the project file, which Visual Studio then loads again.
     private async Task AddToProjectFileAsync(string project, string name, CancellationToken cancellationToken)
     {
-        string? central = ProjectPackageEditor.FindCentralFile(project);
-        ProjectFileEdit edit = await Task.Run(() => ProjectPackageEditor.AddReference(project, BuildPackage.Id, BuildPackage.Version), cancellationToken);
-        foreach (Diagnostic diagnostic in edit.Diagnostics)
+        var central = ProjectPackageEditor.FindCentralFile(project);
+        var edit = await Task.Run(() => ProjectPackageEditor.AddReference(project, BuildPackage.Id, BuildPackage.Version), cancellationToken);
+        foreach (var diagnostic in edit.Diagnostics)
         {
             _log.Write(diagnostic);
         }
@@ -84,11 +84,11 @@ internal sealed class CompileOnBuildCommand : Command
             return;
         }
 
-        string where = Path.GetFileName(project) + (central == null ? string.Empty : $", with its version in {ProjectPackageEditor.CentralFileName}");
+        var where = Path.GetFileName(project) + (central == null ? string.Empty : $", with its version in {ProjectPackageEditor.CentralFileName}");
         _log.Write($"[{name}] Compile on Build is on: {BuildPackage.Id} {BuildPackage.Version} added to {where}");
 
-        bool loaded = false;
-        for (int i = 0; i < 15 && !loaded; i++)
+        var loaded = false;
+        for (var i = 0; i < 15 && !loaded; i++)
         {
             await Task.Delay(1000, cancellationToken);
             loaded = await FindReferenceAsync(project, cancellationToken) != null;
@@ -121,7 +121,7 @@ internal sealed class CompileOnBuildCommand : Command
             return;
         }
 
-        bool written = ProjectPackageEditor.FindReference(project, BuildPackage.Id) != null;
+        var written = ProjectPackageEditor.FindReference(project, BuildPackage.Id) != null;
         if (!written && await FindReferenceAsync(project, cancellationToken) == null)
         {
             _log.Write($"[{name}] Compile on Build: Visual Studio did not install the package");
@@ -139,7 +139,7 @@ internal sealed class CompileOnBuildCommand : Command
     // The project whose folder holds the path, the deepest one when several do.
     private static string? ProjectFileOf(string path, IReadOnlyList<string> projectFiles)
     {
-        string? folder = Selection.ProjectOf(path, projectFiles.Select(f => Path.GetDirectoryName(f)!).ToList());
+        var folder = Selection.ProjectOf(path, projectFiles.Select(f => Path.GetDirectoryName(f)!).ToList());
         return folder == null ? null : projectFiles.FirstOrDefault(f => string.Equals(Path.GetDirectoryName(f), folder, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -148,12 +148,12 @@ internal sealed class CompileOnBuildCommand : Command
     {
         try
         {
-            IQueryResults<IProjectSnapshot> found = await this.Extensibility.Workspaces().QueryProjectsAsync(
+            var found = await this.Extensibility.Workspaces().QueryProjectsAsync(
                 p => p.Where(x => x.Path == project)
                       .With(x => x.ActiveConfigurations.With(c => c.PackageReferences.With(r => r.Name).With(r => r.Version))),
                 cancellationToken);
 
-            IPackageReferenceSnapshot? reference = found
+            var reference = found
                 .SelectMany(p => p.ActiveConfigurations)
                 .SelectMany(c => c.PackageReferences)
                 .FirstOrDefault(r => string.Equals(r.Name, BuildPackage.Id, StringComparison.OrdinalIgnoreCase));

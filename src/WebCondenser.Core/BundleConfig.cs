@@ -40,9 +40,9 @@ public static class BundleConfig
     // Bundles from webcondenser.json when it lists them, otherwise from bundleconfig.json.
     public static BundleConfigResult LoadProject(string projectDirectory)
     {
-        string directory = Path.GetFullPath(projectDirectory);
-        ProjectSettings settings = ProjectSettings.Load(directory);
-        string legacy = Path.Combine(directory, DefaultFileName);
+        var directory = Path.GetFullPath(projectDirectory);
+        var settings = ProjectSettings.Load(directory);
+        var legacy = Path.Combine(directory, DefaultFileName);
 
         if (settings.File != null && settings.BundleEntries != null)
         {
@@ -61,14 +61,14 @@ public static class BundleConfig
 
         return File.Exists(legacy)
             ? Load(legacy, settings)
-            : new BundleConfigResult(Array.Empty<Bundle>(), Array.Empty<Diagnostic>(), null, settings);
+            : new BundleConfigResult([], [], null, settings);
     }
 
     // Reads one bundleconfig.json or webcondenser.json.
     public static BundleConfigResult Load(string configFile)
     {
         configFile = Path.GetFullPath(configFile);
-        ProjectSettings settings = ProjectSettings.Load(Path.GetDirectoryName(configFile)!);
+        var settings = ProjectSettings.Load(Path.GetDirectoryName(configFile)!);
         if (!string.Equals(Path.GetFileName(configFile), ProjectSettings.FileName, StringComparison.OrdinalIgnoreCase))
         {
             return Load(configFile, settings);
@@ -102,8 +102,8 @@ public static class BundleConfig
         catch (Exception ex) when (FileProblem.Is(ex))
         {
             return new BundleConfigResult(
-                Array.Empty<Bundle>(),
-                new[] { new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile) },
+                [],
+                [new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile)],
                 configFile,
                 settings);
         }
@@ -123,14 +123,14 @@ public static class BundleConfig
         catch (JsonParseException ex)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, ex.Message, configFile, ex.Line, ex.Column));
-            return new BundleConfigResult(Array.Empty<Bundle>(), diagnostics, configFile, settings);
+            return new BundleConfigResult([], diagnostics, configFile, settings);
         }
 
-        List<object?>? entries = root.AsArray();
+        var entries = root.AsArray();
         if (entries == null)
         {
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.ConfigInvalid, "The file must contain an array of bundles.", configFile));
-            return new BundleConfigResult(Array.Empty<Bundle>(), diagnostics, configFile, settings);
+            return new BundleConfigResult([], diagnostics, configFile, settings);
         }
 
         return new BundleConfigResult(ReadEntries(entries, configFile, diagnostics), diagnostics, configFile, settings);
@@ -139,10 +139,10 @@ public static class BundleConfig
     private static List<Bundle> ReadEntries(List<object?> entries, string configFile, List<Diagnostic> diagnostics)
     {
         var bundles = new List<Bundle>();
-        for (int i = 0; i < entries.Count; i++)
+        for (var i = 0; i < entries.Count; i++)
         {
-            Dictionary<string, object?>? entry = entries[i].AsObject();
-            string? output = entry?.GetString("outputFileName");
+            var entry = entries[i].AsObject();
+            var output = entry?.GetString("outputFileName");
             if (entry == null || string.IsNullOrWhiteSpace(output))
             {
                 diagnostics.Add(new Diagnostic(
@@ -153,12 +153,12 @@ public static class BundleConfig
                 continue;
             }
 
-            List<string> inputs = (entry.Get("inputFiles").AsArray() ?? new List<object?>())
+            var inputs = (entry.Get("inputFiles").AsArray() ?? [])
                 .OfType<string>()
                 .Where(s => s.Length > 0)
                 .ToList();
 
-            string? unusable = new[] { output! }.Concat(inputs).FirstOrDefault(n => !PathUtil.IsUsableName(n));
+            var unusable = new[] { output! }.Concat(inputs).FirstOrDefault(n => !PathUtil.IsUsableName(n));
             if (unusable != null)
             {
                 diagnostics.Add(new Diagnostic(
@@ -190,6 +190,6 @@ public static class BundleConfig
             return b;
         }
 
-        return value is string s && bool.TryParse(s, out bool parsed) ? parsed : defaultValue;
+        return value is string s && bool.TryParse(s, out var parsed) ? parsed : defaultValue;
     }
 }

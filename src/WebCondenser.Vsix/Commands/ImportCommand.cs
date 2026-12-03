@@ -28,15 +28,15 @@ internal sealed class ImportCommand : ProjectCommand
 
     protected override async Task RunAsync(string target, CancellationToken cancellationToken)
     {
-        string directory = ProjectBuilder.DirectoryOf(target);
-        string name = Path.GetFileName(directory);
+        var directory = ProjectBuilder.DirectoryOf(target);
+        var name = Path.GetFileName(directory);
 
         // Each old file is imported on its own; the other one stays in use until it is imported too.
-        bool bundles = Path.GetFileName(target).Equals(BundleConfig.DefaultFileName, StringComparison.OrdinalIgnoreCase);
+        var bundles = Path.GetFileName(target).Equals(BundleConfig.DefaultFileName, StringComparison.OrdinalIgnoreCase);
         var options = Directory.Exists(target) ? new ImportOptions() : new ImportOptions { Bundles = bundles, Compile = !bundles };
-        ImportResult result = await Task.Run(() => ProjectImport.Import(directory, options), cancellationToken);
+        var result = await Task.Run(() => ProjectImport.Import(directory, options), cancellationToken);
 
-        foreach (Diagnostic diagnostic in result.Diagnostics)
+        foreach (var diagnostic in result.Diagnostics)
         {
             _log.Write(diagnostic);
         }

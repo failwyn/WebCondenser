@@ -38,42 +38,42 @@ internal sealed class AddBundleCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        string? file = await Selection.GetPathAsync(context, cancellationToken);
+        var file = await Selection.GetPathAsync(context, cancellationToken);
         if (file == null || !File.Exists(file))
         {
             return;
         }
 
-        IReadOnlyList<string> projects = await _watcher.GetProjectDirectoriesAsync(cancellationToken);
-        string? directory = Selection.ProjectOf(file, projects);
+        var projects = await _watcher.GetProjectDirectoriesAsync(cancellationToken);
+        var directory = Selection.ProjectOf(file, projects);
         if (directory == null)
         {
             await this.Extensibility.Shell().ShowPromptAsync($"{Path.GetFileName(file)} is not in a project of this solution.", PromptOptions.OK, cancellationToken);
             return;
         }
 
-        string relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
-        bool css = Path.GetExtension(file).Equals(".css", StringComparison.OrdinalIgnoreCase);
-        string key = directory + (css ? "|css" : "|js");
-        string? answer = await this.Extensibility.Shell().ShowPromptAsync(
+        var relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
+        var css = Path.GetExtension(file).Equals(".css", StringComparison.OrdinalIgnoreCase);
+        var key = directory + (css ? "|css" : "|js");
+        var answer = await this.Extensibility.Shell().ShowPromptAsync(
             $"Add {relative} to which bundle?\n\nGive the bundle's output file, relative to the project. A name no bundle writes yet starts a new bundle.",
-            new InputPromptOptions { DefaultText = _lastBundle.TryGetValue(key, out string? last) ? last : SuggestBundle(relative, css) },
+            new InputPromptOptions { DefaultText = _lastBundle.TryGetValue(key, out var last) ? last : SuggestBundle(relative, css) },
             cancellationToken);
         if (string.IsNullOrWhiteSpace(answer))
         {
             return;
         }
 
-        string output = answer.Trim().Replace('\\', '/');
-        ProjectFileEdit edit = await Task.Run(() => ProjectConfigEditor.AddBundleInput(directory, file, output), cancellationToken);
-        foreach (Diagnostic diagnostic in edit.Diagnostics)
+        var output = answer.Trim().Replace('\\', '/');
+        var edit = await Task.Run(() => ProjectConfigEditor.AddBundleInput(directory, file, output), cancellationToken);
+        foreach (var diagnostic in edit.Diagnostics)
         {
             _log.Write(diagnostic);
         }
 
         if (!edit.Changed)
         {
-            string? reason = edit.Diagnostics.Select(d => d.Message).FirstOrDefault();
+            var reason = edit.Diagnostics.Select(d => d.Message).FirstOrDefault();
             if (reason != null)
             {
                 await this.Extensibility.Shell().ShowPromptAsync(reason, PromptOptions.OK, cancellationToken);
@@ -91,10 +91,10 @@ internal sealed class AddBundleCommand : Command
     // site.js -> site.min.js beside it; a file that is already minified gets a neutral name.
     private static string SuggestBundle(string relative, bool css)
     {
-        string extension = css ? ".css" : ".js";
+        var extension = css ? ".css" : ".js";
         if (Bundle.IsMinFileName(relative))
         {
-            int slash = relative.LastIndexOf('/');
+            var slash = relative.LastIndexOf('/');
             return relative.Substring(0, slash + 1) + "bundle.min" + extension;
         }
 

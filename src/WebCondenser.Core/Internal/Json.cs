@@ -38,7 +38,7 @@ internal static class Json
     public static void AppendString(StringBuilder sb, string value)
     {
         sb.Append('"');
-        foreach (char c in value)
+        foreach (var c in value)
         {
             switch (c)
             {
@@ -84,7 +84,7 @@ internal static class Json
 
         public object? ParseDocument()
         {
-            object? value = ParseValue();
+            var value = ParseValue();
             SkipTrivia();
             if (_i < _s.Length)
             {
@@ -102,7 +102,7 @@ internal static class Json
                 throw Error("Unexpected end of file.");
             }
 
-            char c = _s[_i];
+            var c = _s[_i];
             switch (c)
             {
                 case '{': return ParseObject();
@@ -146,7 +146,7 @@ internal static class Json
                     throw Error("Expected a property name.");
                 }
 
-                string name = ParseString();
+                var name = ParseString();
                 SkipTrivia();
                 if (_i >= _s.Length || _s[_i] != ':')
                 {
@@ -207,9 +207,9 @@ internal static class Json
 
         private string ParseString()
         {
-            char quote = _s[_i++];
+            var quote = _s[_i++];
             StringBuilder? sb = null;
-            int start = _i;
+            var start = _i;
             while (true)
             {
                 if (_i >= _s.Length)
@@ -217,10 +217,10 @@ internal static class Json
                     throw Error("Unterminated string.");
                 }
 
-                char c = _s[_i];
+                var c = _s[_i];
                 if (c == quote)
                 {
-                    string tail = _s.Substring(start, _i - start);
+                    var tail = _s.Substring(start, _i - start);
                     _i++;
                     return sb == null ? tail : sb.Append(tail).ToString();
                 }
@@ -239,7 +239,7 @@ internal static class Json
                     throw Error("Unterminated string.");
                 }
 
-                char e = _s[_i++];
+                var e = _s[_i++];
                 switch (e)
                 {
                     case 'n': sb.Append('\n'); break;
@@ -249,7 +249,7 @@ internal static class Json
                     case 'f': sb.Append('\f'); break;
                     case 'u':
                         if (_i + 4 > _s.Length ||
-                            !int.TryParse(_s.Substring(_i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code))
+                            !int.TryParse(_s.Substring(_i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code))
                         {
                             throw Error("Invalid \\u escape.");
                         }
@@ -266,8 +266,8 @@ internal static class Json
 
         private object ParseNumber()
         {
-            int start = _i;
-            bool integral = true;
+            var start = _i;
+            var integral = true;
             if (_s[_i] == '-')
             {
                 _i++;
@@ -275,7 +275,7 @@ internal static class Json
 
             while (_i < _s.Length)
             {
-                char c = _s[_i];
+                var c = _s[_i];
                 if (c >= '0' && c <= '9')
                 {
                     _i++;
@@ -291,13 +291,13 @@ internal static class Json
                 }
             }
 
-            string text = _s.Substring(start, _i - start);
-            if (integral && long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long l))
+            var text = _s.Substring(start, _i - start);
+            if (integral && long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l))
             {
                 return l;
             }
 
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
             {
                 return d;
             }
@@ -328,19 +328,19 @@ internal static class Json
         {
             while (_i < _s.Length)
             {
-                char c = _s[_i];
+                var c = _s[_i];
                 if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
                 {
                     _i++;
                 }
                 else if (c == '/' && _i + 1 < _s.Length && _s[_i + 1] == '/')
                 {
-                    int end = _s.IndexOf('\n', _i);
+                    var end = _s.IndexOf('\n', _i);
                     _i = end < 0 ? _s.Length : end + 1;
                 }
                 else if (c == '/' && _i + 1 < _s.Length && _s[_i + 1] == '*')
                 {
-                    int end = _s.IndexOf("*/", _i + 2, StringComparison.Ordinal);
+                    var end = _s.IndexOf("*/", _i + 2, StringComparison.Ordinal);
                     if (end < 0)
                     {
                         throw Error("Unterminated comment.");
@@ -358,8 +358,8 @@ internal static class Json
         private JsonParseException Error(string message)
         {
             int line = 1, column = 1;
-            int limit = Math.Min(_i, _s.Length);
-            for (int k = 0; k < limit; k++)
+            var limit = Math.Min(_i, _s.Length);
+            for (var k = 0; k < limit; k++)
             {
                 if (_s[k] == '\n')
                 {
@@ -384,7 +384,7 @@ internal static class JsonExtensions
     public static List<object?>? AsArray(this object? value) => value as List<object?>;
 
     public static object? Get(this Dictionary<string, object?> obj, string key) =>
-        obj.TryGetValue(key, out object? value) ? value : null;
+        obj.TryGetValue(key, out var value) ? value : null;
 
     public static string? GetString(this Dictionary<string, object?> obj, string key) => obj.Get(key) as string;
 }

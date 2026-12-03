@@ -35,8 +35,8 @@ internal sealed class SettingsCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        IReadOnlyList<string> projects = await _watcher.GetProjectDirectoriesAsync(cancellationToken);
-        string? selected = await Selection.GetPathAsync(context, cancellationToken);
+        var projects = await _watcher.GetProjectDirectoriesAsync(cancellationToken);
+        var selected = await Selection.GetPathAsync(context, cancellationToken);
         var data = new SettingsData(projects, selected, _versions, _log);
         await data.LoadVersionsAsync(refresh: false, VersionLookup, cancellationToken);
 

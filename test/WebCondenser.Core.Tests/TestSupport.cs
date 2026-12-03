@@ -25,7 +25,7 @@ internal sealed class TempDir : IDisposable
 
     public string Write(string relative, string content)
     {
-        string file = File(relative);
+        var file = File(relative);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
         System.IO.File.WriteAllText(file, content, new UTF8Encoding(false));
         return file;
@@ -67,7 +67,7 @@ internal static class TestEngine
 
     private static string Locate(EngineKind kind, string variable)
     {
-        string? fromEnvironment = Environment.GetEnvironmentVariable(variable);
+        var fromEnvironment = Environment.GetEnvironmentVariable(variable);
         if (!string.IsNullOrEmpty(fromEnvironment) && System.IO.File.Exists(fromEnvironment))
         {
             return fromEnvironment!;
@@ -108,7 +108,7 @@ internal static class TarBuilder
         using var buffer = new MemoryStream();
         using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
         {
-            foreach ((string name, byte[] content) in files)
+            foreach (var (name, content) in files)
             {
                 var header = new byte[512];
                 Encoding.ASCII.GetBytes(name).CopyTo(header, 0);
@@ -121,13 +121,13 @@ internal static class TarBuilder
                 Encoding.ASCII.GetBytes("ustar\0" + "00").CopyTo(header, 257);
 
                 // The checksum is computed with its own field filled with spaces.
-                for (int i = 148; i < 156; i++)
+                for (var i = 148; i < 156; i++)
                 {
                     header[i] = (byte)' ';
                 }
 
-                int sum = 0;
-                foreach (byte b in header)
+                var sum = 0;
+                foreach (var b in header)
                 {
                     sum += b;
                 }
@@ -136,7 +136,7 @@ internal static class TarBuilder
 
                 gzip.Write(header, 0, header.Length);
                 gzip.Write(content, 0, content.Length);
-                int padding = (512 - (content.Length % 512)) % 512;
+                var padding = (512 - (content.Length % 512)) % 512;
                 gzip.Write(new byte[padding], 0, padding);
             }
 

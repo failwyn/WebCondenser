@@ -59,7 +59,7 @@ internal sealed class SolutionQuery : ISolutionInfo
 
     public async Task<IReadOnlyList<string>> GetProjectFilesAsync(CancellationToken cancellationToken)
     {
-        IQueryResults<IProjectSnapshot> projects = await _extensibility.Workspaces()
+        var projects = await _extensibility.Workspaces()
             .QueryProjectsAsync(p => p.With(x => x.Path), cancellationToken)
             .ConfigureAwait(false);
         return projects.Select(p => p.Path).Where(p => !string.IsNullOrEmpty(p)).Select(p => p!).ToList();
@@ -69,7 +69,7 @@ internal sealed class SolutionQuery : ISolutionInfo
     {
         try
         {
-            IQueryResults<ISolutionSnapshot> solutions = await _extensibility.Workspaces()
+            var solutions = await _extensibility.Workspaces()
                 .QuerySolutionAsync(s => s.With(x => x.Directory), cancellationToken)
                 .ConfigureAwait(false);
             return solutions.Select(s => s.Directory).FirstOrDefault(d => !string.IsNullOrEmpty(d));

@@ -53,12 +53,12 @@ public class BuildAndWatchTests
     public async Task A_build_writes_the_outputs_and_says_what_it_did()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", OneBundle);
-        Parts parts = Parts.For(temp);
+        var app = NewProject(temp, "app", OneBundle);
+        var parts = Parts.For(temp);
 
-        bool first = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
-        int lines = parts.Log.Lines.Length;
-        bool second = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+        var first = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+        var lines = parts.Log.Lines.Length;
+        var second = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
 
         Assert.IsTrue(first);
         Assert.IsTrue(second);
@@ -73,20 +73,20 @@ public class BuildAndWatchTests
     public async Task An_output_outside_the_solution_is_written_only_after_a_yes()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", OneBundle.Replace("wwwroot/all.js", "../../outside/all.js"));
-        Parts parts = Parts.For(temp);
+        var app = NewProject(temp, "app", OneBundle.Replace("wwwroot/all.js", "../../outside/all.js"));
+        var parts = Parts.For(temp);
 
         parts.Prompt.Answer = false;
-        bool refused = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+        var refused = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
 
         Assert.IsFalse(refused);
         Assert.IsFalse(Directory.Exists(temp.File("outside")));
         Assert.AreEqual(1, parts.Log.Count("error WC3002"));
         Assert.AreEqual(1, parts.Log.Count("[app] failed      ../../outside/all.js"));
 
-        Parts again = Parts.For(temp);
+        var again = Parts.For(temp);
         again.Prompt.Answer = true;
-        bool allowed = await again.Builder.BuildAsync(app, force: false, quiet: true, default);
+        var allowed = await again.Builder.BuildAsync(app, force: false, quiet: true, default);
 
         Assert.IsTrue(allowed);
         Assert.IsTrue(temp.Exists("outside/all.js"));
@@ -96,11 +96,11 @@ public class BuildAndWatchTests
     public async Task A_project_whose_settings_cannot_be_read_is_reported_and_nothing_is_asked()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", "{ \"engines\": 5, \"bundles\": [ { \"outputFileName\": \"../../outside/all.js\", \"inputFiles\": [ \"js/one.js\" ] } ] }");
-        Parts parts = Parts.For(temp);
+        var app = NewProject(temp, "app", "{ \"engines\": 5, \"bundles\": [ { \"outputFileName\": \"../../outside/all.js\", \"inputFiles\": [ \"js/one.js\" ] } ] }");
+        var parts = Parts.For(temp);
         parts.Prompt.Answer = true;
 
-        bool built = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+        var built = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
 
         Assert.IsFalse(built);
         Assert.IsEmpty(parts.Prompt.Asked);
@@ -112,13 +112,13 @@ public class BuildAndWatchTests
     public async Task An_engine_that_is_not_there_is_reported_at_the_projects_settings_file()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", OneBundle.Replace(@"""minify"": { ""enabled"": false }", @"""minify"": { ""enabled"": true }").Replace("wwwroot/all.js", "wwwroot/all.min.js"));
-        Parts parts = Parts.For(temp);
+        var app = NewProject(temp, "app", OneBundle.Replace(@"""minify"": { ""enabled"": false }", @"""minify"": { ""enabled"": true }").Replace("wwwroot/all.js", "wwwroot/all.min.js"));
+        var parts = Parts.For(temp);
 
-        bool built = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+        var built = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
 
         Assert.IsFalse(built);
-        string error = parts.Log.Lines.Single(l => l.Contains("error WC2004"));
+        var error = parts.Log.Lines.Single(l => l.Contains("error WC2004"));
         StringAssert.StartsWith(error, temp.File("sln/app/webcondenser.json") + ": ");
         StringAssert.Contains(error, "Downloads are turned off");
     }
@@ -127,14 +127,14 @@ public class BuildAndWatchTests
     public async Task A_clean_deletes_inside_the_solution_and_leaves_the_rest()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", @"{ ""bundles"": [
+        var app = NewProject(temp, "app", @"{ ""bundles"": [
   { ""outputFileName"": ""wwwroot/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""minify"": { ""enabled"": false } },
   { ""outputFileName"": ""../../outside/all.js"", ""inputFiles"": [ ""js/one.js"" ], ""minify"": { ""enabled"": false } } ] }");
         temp.Write("sln/app/wwwroot/all.js", "built earlier");
         temp.Write("outside/all.js", "someone else's file");
-        Parts parts = Parts.For(temp);
+        var parts = Parts.For(temp);
 
-        bool cleaned = await parts.Builder.CleanAsync(app, default);
+        var cleaned = await parts.Builder.CleanAsync(app, default);
 
         Assert.IsFalse(cleaned, "one entry was left alone");
         Assert.IsFalse(temp.Exists("sln/app/wwwroot/all.js"));
@@ -151,8 +151,8 @@ public class BuildAndWatchTests
         var request = new EngineDownloadRequest(EngineKind.Sass, "1.77.8", "sass-embedded-win32-x64", new Uri("https://registry.npmjs.org/x.tgz"));
         var other = new EngineDownloadRequest(EngineKind.Sass, "1.78.0", "sass-embedded-win32-x64", new Uri("https://registry.npmjs.org/y.tgz"));
 
-        bool first = await consent.AskAsync(request, default);
-        bool again = await consent.AskAsync(request, default);
+        var first = await consent.AskAsync(request, default);
+        var again = await consent.AskAsync(request, default);
         await consent.AskAsync(other, default);
 
         Assert.IsFalse(first);
@@ -166,9 +166,9 @@ public class BuildAndWatchTests
     public async Task Only_projects_with_a_webcondenser_json_are_watched_and_the_others_are_named_once()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", OneBundle);
-        string old = NewProject(temp, "old", null);
-        string plain = NewProject(temp, "plain", null);
+        var app = NewProject(temp, "app", OneBundle);
+        var old = NewProject(temp, "old", null);
+        var plain = NewProject(temp, "plain", null);
         temp.Write("sln/old/bundleconfig.json", "[]");
         var solution = new FakeSolution { Directory = temp.File("sln") };
         solution.ProjectFiles.AddRange(new[] { "app", "old", "plain" }.Select(n => temp.File($"sln/{n}/{n}.csproj")));
@@ -196,7 +196,7 @@ public class BuildAndWatchTests
     public async Task While_the_project_system_is_not_answering_the_watchers_stay_as_they_are()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", OneBundle);
+        var app = NewProject(temp, "app", OneBundle);
         var solution = new FakeSolution { Directory = temp.File("sln") };
         solution.ProjectFiles.Add(temp.File("sln/app/app.csproj"));
         using var watcher = new SolutionWatcher(solution, (_, _) => Task.CompletedTask, new FakeLog());
@@ -213,7 +213,7 @@ public class BuildAndWatchTests
     public async Task A_change_in_a_watched_project_asks_for_its_build()
     {
         using var temp = new TempDir();
-        string app = NewProject(temp, "app", OneBundle);
+        var app = NewProject(temp, "app", OneBundle);
         var solution = new FakeSolution { Directory = temp.File("sln") };
         solution.ProjectFiles.Add(temp.File("sln/app/app.csproj"));
         var built = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -225,7 +225,7 @@ public class BuildAndWatchTests
         await watcher.RefreshAsync(default);
 
         temp.Write("sln/app/js/one.js", "var one = 2;\n");
-        Task finished = await Task.WhenAny(built.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        var finished = await Task.WhenAny(built.Task, Task.Delay(TimeSpan.FromSeconds(10)));
 
         Assert.AreSame(built.Task, finished, "no build was asked for within ten seconds");
         Assert.AreEqual(app, await built.Task);

@@ -71,9 +71,9 @@ public class CombinedConfigTests
     public void A_project_with_only_bundleconfig_uses_it()
     {
         using var temp = new TempDir();
-        string legacy = temp.Write("bundleconfig.json", LegacyBundles);
+        var legacy = temp.Write("bundleconfig.json", LegacyBundles);
 
-        BundleConfigResult result = BundleConfig.LoadProject(temp.Path);
+        var result = BundleConfig.LoadProject(temp.Path);
 
         Assert.IsTrue(result.Success);
         Assert.AreEqual(legacy, result.SourceFile);
@@ -84,10 +84,10 @@ public class CombinedConfigTests
     public void Pins_alone_do_not_replace_bundleconfig()
     {
         using var temp = new TempDir();
-        string legacy = temp.Write("bundleconfig.json", LegacyBundles);
+        var legacy = temp.Write("bundleconfig.json", LegacyBundles);
         temp.Write("webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.28.2"" } }");
 
-        BundleConfigResult result = BundleConfig.LoadProject(temp.Path);
+        var result = BundleConfig.LoadProject(temp.Path);
 
         Assert.AreEqual(legacy, result.SourceFile);
         Assert.HasCount(2, result.Bundles);
@@ -99,14 +99,14 @@ public class CombinedConfigTests
     public void Bundles_in_the_combined_file_are_used()
     {
         using var temp = new TempDir();
-        string combined = temp.Write("webcondenser.json", @"{
+        var combined = temp.Write("webcondenser.json", @"{
   ""target"": ""es2020"",
   ""bundles"": [
     { ""outputFileName"": ""out/new.min.js"", ""inputFiles"": [ ""js/one.js"" ] }
   ]
 }");
 
-        BundleConfigResult result = BundleConfig.LoadProject(temp.Path);
+        var result = BundleConfig.LoadProject(temp.Path);
 
         Assert.IsTrue(result.Success);
         Assert.AreEqual(combined, result.SourceFile);
@@ -119,13 +119,13 @@ public class CombinedConfigTests
     public void The_combined_file_wins_and_says_the_old_one_is_ignored()
     {
         using var temp = new TempDir();
-        string legacy = temp.Write("bundleconfig.json", LegacyBundles);
+        var legacy = temp.Write("bundleconfig.json", LegacyBundles);
         temp.Write("webcondenser.json", @"{ ""bundles"": [ { ""outputFileName"": ""out/new.min.js"", ""inputFiles"": [ ""js/one.js"" ] } ] }");
 
-        BundleConfigResult result = BundleConfig.LoadProject(temp.Path);
+        var result = BundleConfig.LoadProject(temp.Path);
 
         CollectionAssert.AreEqual(new[] { "out/new.min.js" }, Outputs(result));
-        Diagnostic warning = result.Diagnostics.Single();
+        var warning = result.Diagnostics.Single();
         Assert.AreEqual(DiagnosticSeverity.Warning, warning.Severity);
         Assert.AreEqual(DiagnosticCodes.ConfigIgnored, warning.Code);
         Assert.AreEqual(legacy, warning.File);
@@ -136,7 +136,7 @@ public class CombinedConfigTests
     {
         using var temp = new TempDir();
 
-        BundleConfigResult result = BundleConfig.LoadProject(temp.Path);
+        var result = BundleConfig.LoadProject(temp.Path);
 
         Assert.IsTrue(result.Success);
         Assert.IsNull(result.SourceFile);
@@ -146,7 +146,7 @@ public class CombinedConfigTests
     [TestMethod]
     public void Sections_of_the_wrong_shape_are_errors()
     {
-        string file = Path.Combine(Path.GetTempPath(), "webcondenser.json");
+        var file = Path.Combine(Path.GetTempPath(), "webcondenser.json");
 
         Assert.IsTrue(ProjectSettings.Parse(@"{ ""bundles"": { } }", file).HasErrors);
         Assert.IsTrue(ProjectSettings.Parse(@"{ ""compile"": ""x"" }", file).HasErrors);
@@ -157,9 +157,9 @@ public class CombinedConfigTests
     public void A_bad_entry_in_the_combined_file_is_reported_against_it()
     {
         using var temp = new TempDir();
-        string combined = temp.Write("webcondenser.json", @"{ ""bundles"": [ { ""inputFiles"": [ ""js/one.js"" ] } ] }");
+        var combined = temp.Write("webcondenser.json", @"{ ""bundles"": [ { ""inputFiles"": [ ""js/one.js"" ] } ] }");
 
-        BundleConfigResult result = BundleConfig.LoadProject(temp.Path);
+        var result = BundleConfig.LoadProject(temp.Path);
 
         Assert.IsFalse(result.Success);
         Assert.AreEqual(DiagnosticCodes.BundleInvalid, result.Diagnostics.Single().Code);
@@ -171,24 +171,24 @@ public class CombinedConfigTests
     {
         using var temp = new TempDir();
         temp.Write("bundleconfig.json", LegacyBundles);
-        BundleConfigResult before = BundleConfig.LoadProject(temp.Path);
+        var before = BundleConfig.LoadProject(temp.Path);
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
         CollectionAssert.AreEqual(new[] { temp.File("bundleconfig.json") }, import.ImportedFiles.ToArray());
         Assert.IsFalse(temp.Exists("bundleconfig.json"));
         Assert.AreEqual(LegacyBundles, temp.Read("bundleconfig.json.bak"), "the backup is the untouched original");
 
-        string text = temp.Read("webcondenser.json");
+        var text = temp.Read("webcondenser.json");
         StringAssert.Contains(text, "// JS");
         StringAssert.Contains(text, "//\"js/disabled.js\",");
         // The new file takes the line endings of the file it was made from.
-        string nl = LegacyBundles.Contains("\r\n") ? "\r\n" : "\n";
+        var nl = LegacyBundles.Contains("\r\n") ? "\r\n" : "\n";
         StringAssert.StartsWith(text, "{" + nl + "  \"bundles\": [" + nl + "    // JS" + nl + "    {" + nl + "      \"outputFileName\": \"out/app.min.js\",");
         StringAssert.EndsWith(text, "    }" + nl + "  ]" + nl + "}" + nl);
 
-        BundleConfigResult after = BundleConfig.LoadProject(temp.Path);
+        var after = BundleConfig.LoadProject(temp.Path);
         Assert.IsEmpty(after.AllDiagnostics.ToList());
         Assert.AreEqual(import.TargetFile, after.SourceFile);
         CollectionAssert.AreEqual(Outputs(before), Outputs(after));
@@ -203,14 +203,14 @@ public class CombinedConfigTests
         temp.Write("bundleconfig.json", LegacyBundles);
         temp.Write("webcondenser.json", "{\r\n  // pinned for the team\r\n  \"engines\": { \"esbuild\": \"0.28.2\" } // do not float\r\n}\r\n");
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
-        string text = temp.Read("webcondenser.json");
+        var text = temp.Read("webcondenser.json");
         StringAssert.StartsWith(text, "{\r\n  // pinned for the team\r\n  \"engines\": { \"esbuild\": \"0.28.2\" }, // do not float\r\n  \"bundles\": [\r\n");
         StringAssert.EndsWith(text, "  ]\r\n}\r\n");
 
-        BundleConfigResult after = BundleConfig.LoadProject(temp.Path);
+        var after = BundleConfig.LoadProject(temp.Path);
         Assert.IsEmpty(after.AllDiagnostics.ToList());
         Assert.HasCount(2, after.Bundles);
         Assert.AreEqual("0.28.2", after.Settings.GetEngineVersion(Engines.EngineKind.Esbuild));
@@ -228,10 +228,10 @@ public class CombinedConfigTests
         temp.Write("bundleconfig.json", LegacyBundles);
         temp.Write("webcondenser.json", existing);
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success, string.Join(Environment.NewLine, import.Diagnostics.Select(d => d.ToString())));
-        BundleConfigResult after = BundleConfig.LoadProject(temp.Path);
+        var after = BundleConfig.LoadProject(temp.Path);
         Assert.IsEmpty(after.AllDiagnostics.ToList(), temp.Read("webcondenser.json"));
         Assert.HasCount(2, after.Bundles);
         if (existing.Contains("target"))
@@ -248,15 +248,15 @@ public class CombinedConfigTests
         temp.Write("compilerconfig.json", LegacyCompile);
         temp.Write("compilerconfig.json.defaults", "{\n  \"compilers\": { \"sass\": { \"sourceMap\": false } },\n  \"minifiers\": { \"css\": { \"enabled\": true } }\n}");
 
-        ImportResult bundlesOnly = ProjectImport.Import(temp.Path, new ImportOptions { Compile = false });
+        var bundlesOnly = ProjectImport.Import(temp.Path, new ImportOptions { Compile = false });
         Assert.HasCount(1, bundlesOnly.ImportedFiles);
         Assert.IsTrue(temp.Exists("compilerconfig.json"));
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
         Assert.HasCount(2, import.ImportedFiles);
-        ProjectSettings settings = ProjectSettings.Load(temp.Path);
+        var settings = ProjectSettings.Load(temp.Path);
         Assert.IsEmpty(settings.Diagnostics);
         Assert.IsTrue(settings.DefinesBundles);
         Assert.IsTrue(settings.DefinesCompile);
@@ -274,12 +274,12 @@ public class CombinedConfigTests
         using var temp = new TempDir();
         temp.Write("compilerconfig.json", LegacyCompile.Replace(@"""minify"": { ""enabled"": false },", string.Empty));
         temp.Write("compilerconfig.json.defaults", LegacyDefaults);
-        CompileEntry before = CompileConfig.LoadProject(temp.Path).Entries.Single();
+        var before = CompileConfig.LoadProject(temp.Path).Entries.Single();
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
-        Diagnostic note = import.Diagnostics.Single();
+        var note = import.Diagnostics.Single();
         Assert.AreEqual(DiagnosticSeverity.Info, note.Severity);
         Assert.AreEqual(DiagnosticCodes.ImportLeftOut, note.Code);
         Assert.AreEqual(import.TargetFile, note.File);
@@ -287,7 +287,7 @@ public class CombinedConfigTests
         StringAssert.Contains(note.Message, "compilers.less, compilers.nodesass, compilers.babel, minifiers.javascript.");
         Assert.AreEqual(LegacyDefaults, temp.Read("compilerconfig.json.defaults.bak"), "the backup is the untouched original");
 
-        string text = temp.Read("webcondenser.json").Replace("\r\n", "\n");
+        var text = temp.Read("webcondenser.json").Replace("\r\n", "\n");
         StringAssert.EndsWith(text, @"
   ],
   ""compileDefaults"": {
@@ -309,9 +309,9 @@ public class CombinedConfigTests
 }
 ".Replace("\r\n", "\n"));
 
-        CompileConfigResult loaded = CompileConfig.LoadProject(temp.Path);
+        var loaded = CompileConfig.LoadProject(temp.Path);
         Assert.IsEmpty(loaded.AllDiagnostics.ToList());
-        CompileEntry after = loaded.Entries.Single();
+        var after = loaded.Entries.Single();
         Assert.AreEqual("compressed", after.GetOption("style"));
         Assert.AreEqual(before.DefaultOptions.Count, after.DefaultOptions.Count);
         Assert.IsTrue(after.Minify.Enabled);
@@ -329,19 +329,19 @@ public class CombinedConfigTests
         temp.Write("compilerconfig.json", LegacyCompile.Replace(@"""minify"": { ""enabled"": false },", string.Empty));
         temp.Write("compilerconfig.json.defaults", defaults);
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success, string.Join(Environment.NewLine, import.Diagnostics.Select(d => d.ToString())));
         Assert.AreEqual(DiagnosticCodes.ImportLeftOut, import.Diagnostics.Single().Code);
-        string text = temp.Read("webcondenser.json");
+        var text = temp.Read("webcondenser.json");
         Assert.DoesNotContain("less", text);
         Assert.DoesNotContain("javascript", text);
         Assert.DoesNotContain("stylus", text);
         Assert.DoesNotContain("other", text);
 
-        CompileConfigResult loaded = CompileConfig.LoadProject(temp.Path);
+        var loaded = CompileConfig.LoadProject(temp.Path);
         Assert.IsEmpty(loaded.AllDiagnostics.ToList(), text);
-        CompileEntry entry = loaded.Entries.Single();
+        var entry = loaded.Entries.Single();
         Assert.AreEqual("compressed", entry.GetOption("style"));
         Assert.IsTrue(entry.Minify.GetBool("gzip", false), text);
     }
@@ -353,7 +353,7 @@ public class CombinedConfigTests
         temp.Write("compilerconfig.json", LegacyCompile);
         temp.Write("compilerconfig.json.defaults", "{ \"compilers\": { \"less\": { } } }");
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
         StringAssert.Contains(temp.Read("webcondenser.json"), "\"compileDefaults\": {}");
@@ -366,15 +366,15 @@ public class CombinedConfigTests
         using var temp = new TempDir();
         temp.Write("bundleconfig.json", LegacyBundles);
         temp.Write("compilerconfig.json", LegacyCompile);
-        string stale = temp.Write("App.csproj", "<Project>\n  <ItemGroup>\n    <Content Remove=\"bundleconfig.json\" />\n    <None Include=\"bundleconfig.json\" />\n    <None Include=\"compilerconfig.json\" />\n  </ItemGroup>\n</Project>");
+        var stale = temp.Write("App.csproj", "<Project>\n  <ItemGroup>\n    <Content Remove=\"bundleconfig.json\" />\n    <None Include=\"bundleconfig.json\" />\n    <None Include=\"compilerconfig.json\" />\n  </ItemGroup>\n</Project>");
         temp.Write("Other.csproj", "<Project>\n  <ItemGroup>\n    <None Include=\"Sub\\bundleconfig.json;bundleconfig.json.bak;mybundleconfig.json;compilerconfig.json.defaults\" />\n  </ItemGroup>\n</Project>");
         temp.Write("App.csproj.user", "<Project><!-- bundleconfig.json --></Project>");
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
         Assert.IsTrue(import.Changed);
-        Diagnostic warning = import.Diagnostics.Single();
+        var warning = import.Diagnostics.Single();
         Assert.AreEqual(DiagnosticSeverity.Warning, warning.Severity);
         Assert.AreEqual(DiagnosticCodes.ProjectFileOutdated, warning.Code);
         Assert.AreEqual(stale, warning.File);
@@ -389,7 +389,7 @@ public class CombinedConfigTests
         temp.Write("compilerconfig.json", LegacyCompile);
         temp.Write("App.csproj", "<Project><ItemGroup><None Include=\"compilerconfig.json\" /></ItemGroup></Project>");
 
-        ImportResult import = ProjectImport.Import(temp.Path, new ImportOptions { Compile = false });
+        var import = ProjectImport.Import(temp.Path, new ImportOptions { Compile = false });
 
         Assert.IsTrue(import.Changed);
         Assert.IsEmpty(import.Diagnostics.ToList());
@@ -400,10 +400,10 @@ public class CombinedConfigTests
     {
         using var temp = new TempDir();
         temp.Write("bundleconfig.json", LegacyBundles);
-        string existing = @"{ ""bundles"": [ { ""outputFileName"": ""out/kept.min.js"", ""inputFiles"": [ ""js/one.js"" ] } ] }";
+        var existing = @"{ ""bundles"": [ { ""outputFileName"": ""out/kept.min.js"", ""inputFiles"": [ ""js/one.js"" ] } ] }";
         temp.Write("webcondenser.json", existing);
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsFalse(import.Changed);
         Assert.AreEqual(DiagnosticCodes.ImportSkipped, import.Diagnostics.Single().Code);
@@ -417,7 +417,7 @@ public class CombinedConfigTests
         using var temp = new TempDir();
         temp.Write("bundleconfig.json", "[ { \"outputFileName\": } ]");
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsFalse(import.Success);
         Assert.IsFalse(import.Changed);
@@ -453,7 +453,7 @@ public class CombinedConfigTests
     {
         using var temp = new TempDir();
 
-        ImportResult import = ProjectImport.Import(temp.Path);
+        var import = ProjectImport.Import(temp.Path);
 
         Assert.IsTrue(import.Success);
         Assert.IsFalse(import.Changed);
@@ -470,12 +470,12 @@ public class CombinedConfigTests
         temp.Write("bundleconfig.json", LegacyBundles);
         var processor = new BundleProcessor(new BundleProcessorOptions { EsbuildPath = TestEngine.EsbuildPath, Force = true });
 
-        ConfigProcessResult before = processor.ProcessProject(temp.Path);
-        string script = temp.Read("out/app.min.js");
-        string style = temp.Read("out/app.min.css");
+        var before = processor.ProcessProject(temp.Path);
+        var script = temp.Read("out/app.min.js");
+        var style = temp.Read("out/app.min.css");
 
         Assert.IsTrue(ProjectImport.Import(temp.Path).Success);
-        ConfigProcessResult after = processor.ProcessProject(temp.Path);
+        var after = processor.ProcessProject(temp.Path);
 
         Assert.IsTrue(before.Success);
         Assert.IsTrue(after.Success, string.Join(Environment.NewLine, after.AllDiagnostics.Select(d => d.ToString())));
@@ -491,9 +491,9 @@ public class CombinedConfigTests
     public void Changing_the_settings_file_rebuilds_up_to_date_bundles()
     {
         using var temp = new TempDir();
-        string one = temp.Write("js/one.js", "var chosen = window.configured ?? 1;\n");
-        string config = temp.Write("bundleconfig.json", @"[{ ""outputFileName"": ""out/app.min.js"", ""inputFiles"": [ ""js/one.js"" ] }]");
-        DateTime past = DateTime.UtcNow.AddMinutes(-10);
+        var one = temp.Write("js/one.js", "var chosen = window.configured ?? 1;\n");
+        var config = temp.Write("bundleconfig.json", @"[{ ""outputFileName"": ""out/app.min.js"", ""inputFiles"": [ ""js/one.js"" ] }]");
+        var past = DateTime.UtcNow.AddMinutes(-10);
         File.SetLastWriteTimeUtc(one, past);
         File.SetLastWriteTimeUtc(config, past);
         var processor = new BundleProcessor(new BundleProcessorOptions { EsbuildPath = TestEngine.EsbuildPath });
@@ -504,7 +504,7 @@ public class CombinedConfigTests
 
         File.SetLastWriteTimeUtc(temp.File("out/app.min.js"), DateTime.UtcNow.AddMinutes(-5));
         temp.Write("webcondenser.json", @"{ ""target"": ""es2019"" }");
-        BundleResult rebuilt = processor.ProcessProject(temp.Path).Bundles[0];
+        var rebuilt = processor.ProcessProject(temp.Path).Bundles[0];
 
         Assert.IsFalse(rebuilt.UpToDate);
         Assert.DoesNotContain("??", temp.Read("out/app.min.js"));

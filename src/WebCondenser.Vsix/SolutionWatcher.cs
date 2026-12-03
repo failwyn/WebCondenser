@@ -48,27 +48,27 @@ internal sealed class SolutionWatcher : IDisposable
 
         try
         {
-            List<string> directories = await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false);
+            var directories = await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false);
             var wanted = new HashSet<string>(directories.Where(IsSetUp), StringComparer.OrdinalIgnoreCase);
 
             lock (_watchers)
             {
                 // Said once for each project that is left to the old tools.
                 _leftAlone.RemoveWhere(wanted.Contains);
-                foreach (string directory in directories.Where(d => !wanted.Contains(d) && ProjectProcessor.HasConfig(d) && _leftAlone.Add(d)))
+                foreach (var directory in directories.Where(d => !wanted.Contains(d) && ProjectProcessor.HasConfig(d) && _leftAlone.Add(d)))
                 {
                     _log.Write(
                         $"[{Path.GetFileName(directory)}] not watched: it has no {ProjectSettings.FileName}, so its {BundleConfig.DefaultFileName} and {CompileConfig.DefaultFileName} are left to other tools. " +
                         $"\"Import into {ProjectSettings.FileName}\" on either file moves it here.");
                 }
 
-                foreach (string gone in _watchers.Keys.Where(d => !wanted.Contains(d)).ToList())
+                foreach (var gone in _watchers.Keys.Where(d => !wanted.Contains(d)).ToList())
                 {
                     _watchers[gone].Dispose();
                     _watchers.Remove(gone);
                 }
 
-                foreach (string directory in wanted.Where(d => !_watchers.ContainsKey(d)))
+                foreach (var directory in wanted.Where(d => !_watchers.ContainsKey(d)))
                 {
                     var watcher = new ProjectWatcher(
                         directory,
@@ -101,7 +101,7 @@ internal sealed class SolutionWatcher : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
-            return Array.Empty<string>();
+            return [];
         }
     }
 
@@ -110,12 +110,12 @@ internal sealed class SolutionWatcher : IDisposable
     {
         try
         {
-            IReadOnlyList<string> files = await _solution.GetProjectFilesAsync(cancellationToken).ConfigureAwait(false);
+            var files = await _solution.GetProjectFilesAsync(cancellationToken).ConfigureAwait(false);
             return files.Where(File.Exists).ToList();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && ex is not OperationCanceledException)
         {
-            return Array.Empty<string>();
+            return [];
         }
     }
 
@@ -124,7 +124,7 @@ internal sealed class SolutionWatcher : IDisposable
         _timer?.Dispose();
         lock (_watchers)
         {
-            foreach (ProjectWatcher watcher in _watchers.Values)
+            foreach (var watcher in _watchers.Values)
             {
                 watcher.Dispose();
             }
@@ -135,7 +135,7 @@ internal sealed class SolutionWatcher : IDisposable
 
     private async Task<List<string>> QueryDirectoriesAsync(CancellationToken cancellationToken)
     {
-        IReadOnlyList<string> files = await _solution.GetProjectFilesAsync(cancellationToken).ConfigureAwait(false);
+        var files = await _solution.GetProjectFilesAsync(cancellationToken).ConfigureAwait(false);
         return files
             .Select(Path.GetDirectoryName)
             .Where(d => d != null && Directory.Exists(d))

@@ -23,17 +23,17 @@ internal sealed class UpdateAllCommand : Command
     public override CommandConfiguration CommandConfiguration => new("Compile and Bundle All Projects")
     {
         TooltipText = "Compile the stylesheets and make the bundles of every project in the solution",
-        Placements = new[]
-        {
+        Placements =
+        [
             CommandPlacement.VsctParent(Menus.Shell, Menus.SolutionContextGroup, priority: 0x0800),
             CommandPlacement.VsctParent(Menus.Shell, Menus.BuildMenuGroup, priority: 0x0800),
-        },
-        Shortcuts = new[] { new CommandShortcutConfiguration(ModifierKey.ShiftLeftAlt, Key.I) },
+        ],
+        Shortcuts = [new CommandShortcutConfiguration(ModifierKey.ShiftLeftAlt, Key.I)],
     };
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        IReadOnlyList<string> projects = await _watcher.RefreshAsync(cancellationToken);
+        var projects = await _watcher.RefreshAsync(cancellationToken);
         if (projects.Count == 0)
         {
             await this.Extensibility.Shell().ShowPromptAsync(
@@ -43,7 +43,7 @@ internal sealed class UpdateAllCommand : Command
             return;
         }
 
-        foreach (string project in projects)
+        foreach (var project in projects)
         {
             await _builder.BuildAsync(project, force: false, quiet: false, cancellationToken);
         }

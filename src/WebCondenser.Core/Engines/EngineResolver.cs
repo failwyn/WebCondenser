@@ -37,7 +37,7 @@ public sealed class EngineResolver
 
     public static string DefaultVersion(EngineKind kind) => EngineInfo.Of(kind).DefaultVersion;
 
-    public static IReadOnlyList<string> SupportedRuntimeIdentifiers { get; } = new[] { "win-x64", "win-arm64" };
+    public static IReadOnlyList<string> SupportedRuntimeIdentifiers { get; } = ["win-x64", "win-arm64"];
 
     // The platform this machine's engines are for.
     public static string CurrentRuntimeIdentifier => RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
@@ -50,7 +50,7 @@ public sealed class EngineResolver
     // Versions that need no lookup: the default, those with a built-in hash and those in the cache. Newest first.
     public IReadOnlyList<string> GetLocalVersions(EngineKind kind)
     {
-        string[] rids = GetRuntimeIdentifiers();
+        var rids = GetRuntimeIdentifiers();
         var versions = new List<string> { EngineInfo.Of(kind).DefaultVersion };
         versions.AddRange(_manifest.Versions(kind, rids));
         versions.AddRange(GetCachedVersions(kind));
@@ -60,11 +60,11 @@ public sealed class EngineResolver
     // The versions that are in the cache for this machine, newest first.
     public IReadOnlyList<string> GetCachedVersions(EngineKind kind)
     {
-        string[] rids = GetRuntimeIdentifiers();
-        string folder = Path.Combine(_cacheDirectory, EngineInfo.Of(kind).Name);
+        var rids = GetRuntimeIdentifiers();
+        var folder = Path.Combine(_cacheDirectory, EngineInfo.Of(kind).Name);
         if (!Directory.Exists(folder))
         {
-            return Array.Empty<string>();
+            return [];
         }
 
         return EngineManifest.NewestFirst(Directory.GetDirectories(folder)
@@ -80,17 +80,17 @@ public sealed class EngineResolver
             throw new EngineResolutionException($"'{version}' is not a valid engine version.");
         }
 
-        string folder = Path.Combine(_cacheDirectory, EngineInfo.Of(kind).Name, version);
+        var folder = Path.Combine(_cacheDirectory, EngineInfo.Of(kind).Name, version);
         if (!Directory.Exists(folder))
         {
             return 0;
         }
 
-        string[] files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
-        long bytes = files.Sum(f => new FileInfo(f).Length);
+        var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+        var bytes = files.Sum(f => new FileInfo(f).Length);
 
         // Renamed first: that fails while a file is in use, and leaves the version whole.
-        string aside = folder + ".removing";
+        var aside = folder + ".removing";
         if (Directory.Exists(aside))
         {
             Directory.Delete(aside, recursive: true);
@@ -123,20 +123,20 @@ public sealed class EngineResolver
             throw new EngineResolutionException($"'{version}' is not a valid engine version.");
         }
 
-        string rid = runtimeIdentifier ?? GetRuntimeIdentifiers()[0];
+        var rid = runtimeIdentifier ?? GetRuntimeIdentifiers()[0];
         if (!SupportedRuntimeIdentifiers.Contains(rid))
         {
             throw new EngineResolutionException($"'{rid}' is not a supported platform; use {string.Join(" or ", SupportedRuntimeIdentifiers)}.");
         }
 
-        string folder = Path.Combine(_cacheDirectory, EngineInfo.Of(kind).Name, version, rid);
+        var folder = Path.Combine(_cacheDirectory, EngineInfo.Of(kind).Name, version, rid);
         if (EngineInfo.Of(kind).IsComplete(folder))
         {
             _files.Check(kind, folder, version, rid, FromCache(folder));
             return new EngineLocation(kind, Path.Combine(folder, EngineInfo.Of(kind).Executable), version, EngineSource.Cache);
         }
 
-        string path = await _downloader.DownloadAsync(kind, version, rid, cancellationToken).ConfigureAwait(false);
+        var path = await _downloader.DownloadAsync(kind, version, rid, cancellationToken).ConfigureAwait(false);
         return new EngineLocation(kind, path, version, EngineSource.Download);
     }
 
@@ -148,31 +148,31 @@ public sealed class EngineResolver
         string? runtimeIdentifier = null,
         CancellationToken cancellationToken = default)
     {
-        EngineLocation installed = await InstallAsync(kind, version, runtimeIdentifier, cancellationToken).ConfigureAwait(false);
-        string name = EngineInfo.Of(kind).Name;
-        string executable = EngineInfo.Of(kind).Executable;
-        string source = installed.Path.Substring(0, installed.Path.Length - executable.Length - 1);
-        string rid = Path.GetFileName(source);
-        string tools = Path.GetFullPath(toolsDirectory);
-        string target = Path.Combine(tools, name, rid);
+        var installed = await InstallAsync(kind, version, runtimeIdentifier, cancellationToken).ConfigureAwait(false);
+        var name = EngineInfo.Of(kind).Name;
+        var executable = EngineInfo.Of(kind).Executable;
+        var source = installed.Path.Substring(0, installed.Path.Length - executable.Length - 1);
+        var rid = Path.GetFileName(source);
+        var tools = Path.GetFullPath(toolsDirectory);
+        var target = Path.Combine(tools, name, rid);
 
         if (Directory.Exists(target))
         {
             Directory.Delete(target, recursive: true);
         }
 
-        foreach (string relative in EngineInfo.Of(kind).PackagedFiles)
+        foreach (var relative in EngineInfo.Of(kind).PackagedFiles)
         {
-            string file = Path.Combine(source, relative.Replace('/', Path.DirectorySeparatorChar));
+            var file = Path.Combine(source, relative.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(file))
             {
-                string copy = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
+                var copy = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
                 File.Copy(file, copy, overwrite: true);
             }
         }
 
-        string record = Path.Combine(source, EngineFiles.RecordFileName);
+        var record = Path.Combine(source, EngineFiles.RecordFileName);
         if (File.Exists(record))
         {
             File.Copy(record, Path.Combine(target, EngineFiles.RecordFileName), overwrite: true);
@@ -195,11 +195,11 @@ public sealed class EngineResolver
         }
 
         // A version passed by the host beats the project's pin file.
-        string? pinned = requestedVersion;
+        var pinned = requestedVersion;
         if (pinned == null && !string.IsNullOrEmpty(projectDirectory))
         {
-            ProjectSettings settings = ProjectSettings.Load(projectDirectory!);
-            Diagnostic? problem = settings.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+            var settings = ProjectSettings.Load(projectDirectory!);
+            var problem = settings.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
             if (problem != null)
             {
                 throw new EngineResolutionException($"{ProjectSettings.FileName}: {problem.Message}");
@@ -208,10 +208,10 @@ public sealed class EngineResolver
             pinned = settings.GetEngineVersion(kind);
         }
 
-        string name = EngineInfo.Of(kind).Name;
-        string executable = EngineInfo.Of(kind).Executable;
+        var name = EngineInfo.Of(kind).Name;
+        var executable = EngineInfo.Of(kind).Executable;
 
-        if (_options.ExplicitPaths.TryGetValue(kind, out string? explicitPath) && !string.IsNullOrEmpty(explicitPath))
+        if (_options.ExplicitPaths.TryGetValue(kind, out var explicitPath) && !string.IsNullOrEmpty(explicitPath))
         {
             if (!File.Exists(explicitPath))
             {
@@ -221,24 +221,24 @@ public sealed class EngineResolver
             return new EngineLocation(kind, Path.GetFullPath(explicitPath), null, EngineSource.Explicit);
         }
 
-        string[] rids = GetRuntimeIdentifiers();
-        bool hasPackage = false;
+        var rids = GetRuntimeIdentifiers();
+        var hasPackage = false;
 
         if (!string.IsNullOrEmpty(_options.PackageDirectory) || !string.IsNullOrEmpty(projectDirectory))
         {
-            bool named = !string.IsNullOrEmpty(_options.PackageDirectory);
-            BuildPackage? package = named ? BuildPackage.At(_options.PackageDirectory!) : NuGetPackageProbe.Find(projectDirectory!);
+            var named = !string.IsNullOrEmpty(_options.PackageDirectory);
+            var package = named ? BuildPackage.At(_options.PackageDirectory!) : NuGetPackageProbe.Find(projectDirectory!);
             if (package != null)
             {
                 hasPackage = true;
 
                 // The package's engine is used unless the project pins a different version.
-                string? packageVersion = package.GetEngineVersion(kind);
+                var packageVersion = package.GetEngineVersion(kind);
                 if (pinned == null || pinned == packageVersion)
                 {
-                    foreach (string rid in rids)
+                    foreach (var rid in rids)
                     {
-                        string folder = Path.Combine(package.ToolsDirectory, name, rid);
+                        var folder = Path.Combine(package.ToolsDirectory, name, rid);
                         if (!EngineInfo.Of(kind).IsComplete(folder))
                         {
                             continue;
@@ -274,10 +274,10 @@ public sealed class EngineResolver
             }
         }
 
-        string version = pinned ?? EngineInfo.Of(kind).DefaultVersion;
-        foreach (string rid in rids)
+        var version = pinned ?? EngineInfo.Of(kind).DefaultVersion;
+        foreach (var rid in rids)
         {
-            string folder = Path.Combine(_cacheDirectory, name, version, rid);
+            var folder = Path.Combine(_cacheDirectory, name, version, rid);
             if (EngineInfo.Of(kind).IsComplete(folder))
             {
                 _files.Check(kind, folder, version, rid, FromCache(folder));
@@ -290,7 +290,7 @@ public sealed class EngineResolver
         {
             try
             {
-                string path = await _downloader.DownloadAsync(kind, version, rids[0], cancellationToken).ConfigureAwait(false);
+                var path = await _downloader.DownloadAsync(kind, version, rids[0], cancellationToken).ConfigureAwait(false);
                 return new EngineLocation(kind, path, version, EngineSource.Download);
             }
             catch (EngineResolutionException ex)
@@ -301,9 +301,9 @@ public sealed class EngineResolver
 
         if (!string.IsNullOrEmpty(_options.EmbeddedDirectory))
         {
-            foreach (string rid in rids)
+            foreach (var rid in rids)
             {
-                string folder = Path.Combine(_options.EmbeddedDirectory!, name, rid);
+                var folder = Path.Combine(_options.EmbeddedDirectory!, name, rid);
                 if (EngineInfo.Of(kind).IsComplete(folder))
                 {
                     _files.Check(kind, folder, null, rid, "Install the extension again.");
@@ -318,11 +318,11 @@ public sealed class EngineResolver
             }
         }
 
-        string reason = downloadError != null
+        var reason = downloadError != null
             ? " " + downloadError.Message
             : _options.AllowDownload ? string.Empty : " Downloads are turned off.";
-        string expected = Path.Combine(_cacheDirectory, name, version, rids[0]);
-        string advice = hasPackage
+        var expected = Path.Combine(_cacheDirectory, name, version, rids[0]);
+        var advice = hasPackage
             ? $"Put the engine in '{expected}'."
             : $"Reference the {NuGetPackageProbe.PackageId} package in the project, or put the engine in '{expected}'.";
         throw new EngineResolutionException(
@@ -341,7 +341,7 @@ public sealed class EngineResolver
         }
 
         // Windows on ARM can also run the x64 build.
-        return CurrentRuntimeIdentifier == "win-x64" ? new[] { "win-x64" } : new[] { CurrentRuntimeIdentifier, "win-x64" };
+        return CurrentRuntimeIdentifier == "win-x64" ? ["win-x64"] : [CurrentRuntimeIdentifier, "win-x64"];
     }
 
     private static string FromCache(string folder) =>

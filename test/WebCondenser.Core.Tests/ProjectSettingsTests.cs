@@ -21,7 +21,7 @@ public class ProjectSettingsTests
     {
         using var temp = new TempDir();
 
-        ProjectSettings settings = ProjectSettings.Load(temp.Path);
+        var settings = ProjectSettings.Load(temp.Path);
 
         Assert.IsNull(settings.File);
         Assert.IsNull(settings.Target);
@@ -39,7 +39,7 @@ public class ProjectSettingsTests
   ""target"": ""es2020"",
 }");
 
-        ProjectSettings settings = ProjectSettings.Load(temp.Path);
+        var settings = ProjectSettings.Load(temp.Path);
 
         Assert.IsEmpty(settings.Diagnostics);
         Assert.AreEqual(temp.File("webcondenser.json"), settings.File);
@@ -59,7 +59,7 @@ public class ProjectSettingsTests
     [DataRow(@"{ ""engines"": ")]
     public void Anything_that_is_not_an_exact_value_is_an_error(string json)
     {
-        ProjectSettings settings = ProjectSettings.Parse(json, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "webcondenser.json"));
+        var settings = ProjectSettings.Parse(json, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "webcondenser.json"));
 
         Assert.IsTrue(settings.HasErrors);
         Assert.AreEqual(DiagnosticCodes.SettingsInvalid, settings.Diagnostics[0].Code);
@@ -70,7 +70,7 @@ public class ProjectSettingsTests
     [TestMethod]
     public void A_misspelled_engine_name_is_called_out()
     {
-        ProjectSettings settings = ProjectSettings.Parse(@"{ ""engines"": { ""esbiuld"": ""0.28.2"" } }", System.IO.Path.Combine(System.IO.Path.GetTempPath(), "webcondenser.json"));
+        var settings = ProjectSettings.Parse(@"{ ""engines"": { ""esbiuld"": ""0.28.2"" } }", System.IO.Path.Combine(System.IO.Path.GetTempPath(), "webcondenser.json"));
 
         Assert.IsFalse(settings.HasErrors);
         Assert.AreEqual(DiagnosticSeverity.Warning, settings.Diagnostics.Single().Severity);
@@ -83,10 +83,10 @@ public class ProjectSettingsTests
         using var temp = new TempDir();
         temp.Write("app/webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.27.4"" } }");
         temp.Write($"cache/esbuild/0.28.2/{Rid}/esbuild.exe", "default");
-        string pinned = temp.Write($"cache/esbuild/0.27.4/{Rid}/esbuild.exe", "pinned");
+        var pinned = temp.Write($"cache/esbuild/0.27.4/{Rid}/esbuild.exe", "pinned");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"));
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"));
 
         Assert.AreEqual(pinned, location.Path);
         Assert.AreEqual("0.27.4", location.Version);
@@ -100,11 +100,11 @@ public class ProjectSettingsTests
         temp.Write("solution/packages/WebCondenser.Build.1.4.0/tools/engines.json", @"{ ""esbuild"": ""0.28.2"" }");
         temp.Write("solution/app/packages.config", @"<packages><package id=""WebCondenser.Build"" version=""1.4.0"" /></packages>");
         temp.Write("solution/app/webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.29.0"" } }");
-        string pinned = temp.Write($"cache/esbuild/0.29.0/{Rid}/esbuild.exe", "pinned");
+        var pinned = temp.Write($"cache/esbuild/0.29.0/{Rid}/esbuild.exe", "pinned");
         var messages = new List<string>();
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, Log = messages.Add };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
 
         Assert.AreEqual(EngineSource.Cache, location.Source);
         Assert.AreEqual(pinned, location.Path);
@@ -116,13 +116,13 @@ public class ProjectSettingsTests
     public async Task A_pin_that_matches_the_build_package_uses_the_package()
     {
         using var temp = new TempDir();
-        string fromPackage = temp.Write($"solution/packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "from package");
+        var fromPackage = temp.Write($"solution/packages/WebCondenser.Build.1.4.0/tools/esbuild/{Rid}/esbuild.exe", "from package");
         temp.Write("solution/packages/WebCondenser.Build.1.4.0/tools/engines.json", @"{ ""esbuild"": ""0.28.2"" }");
         temp.Write("solution/app/packages.config", @"<packages><package id=""WebCondenser.Build"" version=""1.4.0"" /></packages>");
         temp.Write("solution/app/webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.28.2"" } }");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false, VerifyFiles = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("solution/app"));
 
         Assert.AreEqual(EngineSource.NuGetPackage, location.Source);
         Assert.AreEqual(fromPackage, location.Path);
@@ -133,10 +133,10 @@ public class ProjectSettingsTests
     {
         using var temp = new TempDir();
         temp.Write("app/webcondenser.json", @"{ ""engines"": { ""esbuild"": ""0.27.4"" } }");
-        string requested = temp.Write($"cache/esbuild/0.26.0/{Rid}/esbuild.exe", "requested");
+        var requested = temp.Write($"cache/esbuild/0.26.0/{Rid}/esbuild.exe", "requested");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
 
-        EngineLocation location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"), "0.26.0");
+        var location = await new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app"), "0.26.0");
 
         Assert.AreEqual(requested, location.Path);
     }
@@ -149,7 +149,7 @@ public class ProjectSettingsTests
         temp.Write($"cache/esbuild/0.28.2/{Rid}/esbuild.exe", "default");
         var options = new EngineResolverOptions { CacheDirectory = temp.File("cache"), AllowDownload = false };
 
-        EngineResolutionException error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
+        var error = await Assert.ThrowsExactlyAsync<EngineResolutionException>(
             () => new EngineResolver(options).ResolveAsync(EngineKind.Esbuild, temp.File("app")));
 
         StringAssert.Contains(error.Message, "webcondenser.json");
@@ -162,20 +162,20 @@ public class ProjectSettingsTests
         using var temp = new TempDir();
         temp.Write("js/a.js", NullishScript);
         var processor = new BundleProcessor(new BundleProcessorOptions { EsbuildPath = TestEngine.EsbuildPath, Force = true });
-        string config = temp.File("bundleconfig.json");
+        var config = temp.File("bundleconfig.json");
 
         // No settings file: syntax is left as written.
-        processor.Process(new Bundle(config, "out/default.min.js", new[] { "js/a.js" }));
+        processor.Process(new Bundle(config, "out/default.min.js", ["js/a.js"]));
         StringAssert.Contains(temp.Read("out/default.min.js"), "??");
 
         // es2019 has no ??, so it is rewritten.
         temp.Write("webcondenser.json", @"{ ""target"": ""es2019"" }");
-        BundleResult project = processor.Process(new Bundle(config, "out/project.min.js", new[] { "js/a.js" }));
+        var project = processor.Process(new Bundle(config, "out/project.min.js", ["js/a.js"]));
         Assert.IsEmpty(project.Diagnostics);
         Assert.DoesNotContain("??", temp.Read("out/project.min.js"));
 
         var own = new MinifySettings(new Dictionary<string, object?> { ["target"] = "esnext" });
-        processor.Process(new Bundle(config, "out/bundle.min.js", new[] { "js/a.js" }, own));
+        processor.Process(new Bundle(config, "out/bundle.min.js", ["js/a.js"], own));
         StringAssert.Contains(temp.Read("out/bundle.min.js"), "??");
     }
 
@@ -185,11 +185,11 @@ public class ProjectSettingsTests
         using var temp = new TempDir();
         temp.Write("js/a.js", NullishScript);
         temp.Write("webcondenser.json", @"{ ""target"": 2017 }");
-        string config = temp.Write("bundleconfig.json", @"[{ ""outputFileName"": ""out/a.min.js"", ""inputFiles"": [""js/a.js""], ""minify"": { ""enabled"": false } }]");
+        var config = temp.Write("bundleconfig.json", @"[{ ""outputFileName"": ""out/a.min.js"", ""inputFiles"": [""js/a.js""], ""minify"": { ""enabled"": false } }]");
         var processor = new BundleProcessor();
 
-        ConfigProcessResult whole = processor.ProcessConfig(config);
-        BundleResult single = processor.Process(BundleConfig.Load(config).Bundles[0]);
+        var whole = processor.ProcessConfig(config);
+        var single = processor.Process(BundleConfig.Load(config).Bundles[0]);
 
         Assert.IsFalse(whole.Success);
         Assert.IsEmpty(whole.Bundles);

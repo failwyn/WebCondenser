@@ -35,17 +35,17 @@ internal sealed class EngineVersions
     // Versions on this machine plus the published ones.
     public async Task<EngineVersionList> GetAsync(EngineKind kind, bool refresh, CancellationToken cancellationToken)
     {
-        EngineResolverOptions options = EngineResolverOptions.FromEnvironment();
+        var options = EngineResolverOptions.FromEnvironment();
         var resolver = new EngineResolver(options);
         var versions = new List<string>();
-        IReadOnlyCollection<string> cached = Array.Empty<string>();
+        IReadOnlyCollection<string> cached = [];
         string? problem = null;
 
         try
         {
             versions.AddRange(resolver.GetLocalVersions(kind));
             cached = resolver.GetCachedVersions(kind);
-            if (!refresh && _published.TryGetValue(kind, out IReadOnlyList<string>? known))
+            if (!refresh && _published.TryGetValue(kind, out var known))
             {
                 versions.AddRange(known);
             }
@@ -80,7 +80,7 @@ internal sealed class EngineVersions
         }
         catch (EngineResolutionException)
         {
-            return Array.Empty<string>();
+            return [];
         }
     }
 

@@ -8,8 +8,8 @@ public sealed class CleanTask : CondenserTask
 {
     protected override bool Run(string directory)
     {
-        CleanResult result = ProjectProcessor.Clean(directory);
-        foreach (string file in result.DeletedFiles)
+        var result = ProjectProcessor.Clean(directory);
+        foreach (var file in result.DeletedFiles)
         {
             Message(MessageImportance.Normal, "WebCondenser: deleted " + Relative(directory, file));
         }

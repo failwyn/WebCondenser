@@ -46,7 +46,7 @@ internal sealed class EngineChoice : NotifyPropertyChangedObject
         Hint = hint;
         Default = EngineResolver.DefaultVersion(kind);
         RemoveCommand = new AsyncCommand((_, _, _) => remove(this));
-        Show(Array.Empty<string>(), Array.Empty<string>(), null);
+        Show([], [], null);
     }
 
     public EngineKind Kind { get; }
@@ -59,7 +59,7 @@ internal sealed class EngineChoice : NotifyPropertyChangedObject
     public string Hint { get; }
 
     [DataMember]
-    public ObservableList<EngineVersionItem> Versions { get; } = new ObservableList<EngineVersionItem>();
+    public ObservableList<EngineVersionItem> Versions { get; } = [];
 
     [DataMember]
     public int Selected
@@ -98,31 +98,31 @@ internal sealed class EngineChoice : NotifyPropertyChangedObject
     // Adds versions to the list, marks the cached ones and selects one; null selects the default entry.
     public void Show(IEnumerable<string> versions, IEnumerable<string> cached, string? select)
     {
-        string? wanted = string.IsNullOrWhiteSpace(select) ? null : select;
+        var wanted = string.IsNullOrWhiteSpace(select) ? null : select;
         _cached = new HashSet<string>(cached, StringComparer.Ordinal);
-        IReadOnlyList<string> all = EngineResolver.NewestFirst(
+        var all = EngineResolver.NewestFirst(
             Listed.Concat(versions).Concat(_cached).Append(Default).Append(wanted ?? Default).Where(v => !string.IsNullOrWhiteSpace(v)));
 
         // An entry is labelled before it joins the list: the window misses a change made straight after.
-        bool refill = !all.SequenceEqual(Listed);
+        var refill = !all.SequenceEqual(Listed);
         if (refill)
         {
             Versions.Clear();
             Versions.Add(new EngineVersionItem(null, LabelOf(null)));
-            foreach (string version in all)
+            foreach (var version in all)
             {
                 Versions.Add(new EngineVersionItem(version, LabelOf(version)));
             }
         }
         else
         {
-            foreach (EngineVersionItem item in Versions)
+            foreach (var item in Versions)
             {
                 item.Label = LabelOf(item.Version);
             }
         }
 
-        int index = wanted == null ? 0 : all.TakeWhile(v => v != wanted).Count() + 1;
+        var index = wanted == null ? 0 : all.TakeWhile(v => v != wanted).Count() + 1;
         if (refill || index != _selected)
         {
             _selected = index;
@@ -133,11 +133,11 @@ internal sealed class EngineChoice : NotifyPropertyChangedObject
     }
 
     // Marks the cached versions again, leaving the selection alone.
-    public void Mark(IEnumerable<string> cached) => Show(Array.Empty<string>(), cached, Chosen);
+    public void Mark(IEnumerable<string> cached) => Show([], cached, Chosen);
 
     private string LabelOf(string? version)
     {
-        bool cached = _cached.Contains(version ?? Default);
+        var cached = _cached.Contains(version ?? Default);
         return version != null ? (cached ? version + " (cached)" : version)
             : cached ? $"Default ({Default}, cached)" : $"Default ({Default})";
     }

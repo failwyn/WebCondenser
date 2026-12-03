@@ -16,7 +16,7 @@ public class ProjectPackageTests
     public void A_project_with_no_packages_gets_a_group_of_its_own()
     {
         using var temp = new TempDir();
-        string project = temp.Write("App.csproj", Lines(
+        var project = temp.Write("App.csproj", Lines(
             "<Project Sdk=\"Microsoft.NET.Sdk.Web\">",
             "",
             "  <PropertyGroup>",
@@ -25,7 +25,7 @@ public class ProjectPackageTests
             "",
             "</Project>"));
 
-        ProjectFileEdit edit = ProjectPackageEditor.AddReference(project, Id, "1.2.3");
+        var edit = ProjectPackageEditor.AddReference(project, Id, "1.2.3");
 
         Assert.IsTrue(edit.Changed);
         Assert.IsTrue(edit.Success);
@@ -51,11 +51,11 @@ public class ProjectPackageTests
     public void It_joins_the_packages_a_project_already_has()
     {
         using var temp = new TempDir();
-        string project = temp.Write("App.csproj",
+        var project = temp.Write("App.csproj",
             "<Project Sdk=\"Microsoft.NET.Sdk\">\n\t<ItemGroup Condition=\"'$(Configuration)' == 'Debug'\">\n\t\t<PackageReference Include=\"Debug.Only\" Version=\"1.0.0\" />\n\t</ItemGroup>\n"
             + "\t<ItemGroup>\n\t\t<PackageReference Include=\"First\" Version=\"1.0.0\" />\n\t\t<PackageReference Include=\"Second\" Version=\"2.0.0\">\n\t\t\t<PrivateAssets>all</PrivateAssets>\n\t\t</PackageReference>\n\t\t<ProjectReference Include=\"..\\Lib\\Lib.csproj\" />\n\t</ItemGroup>\n</Project>\n");
 
-        ProjectFileEdit edit = ProjectPackageEditor.AddReference(project, Id, "1.2.3");
+        var edit = ProjectPackageEditor.AddReference(project, Id, "1.2.3");
 
         Assert.IsTrue(edit.Changed);
         Assert.AreEqual(
@@ -69,7 +69,7 @@ public class ProjectPackageTests
     public void A_group_with_a_condition_is_not_used()
     {
         using var temp = new TempDir();
-        string project = temp.Write("App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup Condition=\"'$(OS)' == 'Windows_NT'\">\n    <PackageReference Include=\"Windows.Only\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n");
+        var project = temp.Write("App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup Condition=\"'$(OS)' == 'Windows_NT'\">\n    <PackageReference Include=\"Windows.Only\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n");
 
         ProjectPackageEditor.AddReference(project, Id, "1.2.3");
 
@@ -83,12 +83,12 @@ public class ProjectPackageTests
     public void A_project_that_already_has_the_package_is_left_alone()
     {
         using var temp = new TempDir();
-        string listed = temp.Write("Listed.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"webcondenser.build\">\n      <Version>0.9.0</Version>\n    </PackageReference>\n  </ItemGroup>\n</Project>\n");
-        string commented = temp.Write("Commented.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <!-- <PackageReference Include=\"WebCondenser.Build\" Version=\"0.1.0\" /> -->\n</Project>\n");
-        string before = temp.Read("Listed.csproj");
+        var listed = temp.Write("Listed.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"webcondenser.build\">\n      <Version>0.9.0</Version>\n    </PackageReference>\n  </ItemGroup>\n</Project>\n");
+        var commented = temp.Write("Commented.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <!-- <PackageReference Include=\"WebCondenser.Build\" Version=\"0.1.0\" /> -->\n</Project>\n");
+        var before = temp.Read("Listed.csproj");
 
-        ProjectFileEdit again = ProjectPackageEditor.AddReference(listed, Id, "1.2.3");
-        ProjectFileEdit fresh = ProjectPackageEditor.AddReference(commented, Id, "1.2.3");
+        var again = ProjectPackageEditor.AddReference(listed, Id, "1.2.3");
+        var fresh = ProjectPackageEditor.AddReference(commented, Id, "1.2.3");
 
         Assert.IsFalse(again.Changed);
         Assert.IsTrue(again.Success);
@@ -104,9 +104,9 @@ public class ProjectPackageTests
     {
         using var temp = new TempDir();
         temp.Write("Directory.Packages.props", "<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageVersion Include=\"First\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n");
-        string project = temp.Write("src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"First\" />\n  </ItemGroup>\n</Project>\n");
-        string other = temp.Write("src/Other/Other.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n");
-        string optedOut = temp.Write("src/Own/Own.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n</Project>\n");
+        var project = temp.Write("src/App/App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"First\" />\n  </ItemGroup>\n</Project>\n");
+        var other = temp.Write("src/Other/Other.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n");
+        var optedOut = temp.Write("src/Own/Own.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n</Project>\n");
 
         Assert.IsTrue(ProjectPackageEditor.AddReference(project, Id, "1.2.3").Changed);
         Assert.IsTrue(ProjectPackageEditor.AddReference(other, Id, "9.9.9").Changed);
@@ -128,13 +128,13 @@ public class ProjectPackageTests
     public void A_project_that_names_no_sdk_is_refused_and_its_packages_file_is_read()
     {
         using var temp = new TempDir();
-        string classic = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Project ToolsVersion=\"15.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\r\n  <ItemGroup>\r\n    <Content Include=\"packages.config\" />\r\n  </ItemGroup>\r\n</Project>\r\n";
-        string project = temp.Write("Old.csproj", classic);
-        string broken = temp.Write("Broken.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n</Project>\n");
+        var classic = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<Project ToolsVersion=\"15.0\" xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">\r\n  <ItemGroup>\r\n    <Content Include=\"packages.config\" />\r\n  </ItemGroup>\r\n</Project>\r\n";
+        var project = temp.Write("Old.csproj", classic);
+        var broken = temp.Write("Broken.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n</Project>\n");
 
-        ProjectFileEdit refused = ProjectPackageEditor.AddReference(project, Id, "1.2.3");
-        ProjectFileEdit alsoRefused = ProjectPackageEditor.AddReference(broken, Id, "1.2.3");
-        string? none = ProjectPackageEditor.FindReference(project, Id);
+        var refused = ProjectPackageEditor.AddReference(project, Id, "1.2.3");
+        var alsoRefused = ProjectPackageEditor.AddReference(broken, Id, "1.2.3");
+        var none = ProjectPackageEditor.FindReference(project, Id);
         temp.Write("packages.config", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<packages>\r\n  <package id=\"WebCondenser.Build\" version=\"0.1.0\" targetFramework=\"net48\" developmentDependency=\"true\" />\r\n</packages>\r\n");
 
         Assert.IsFalse(refused.Success);
@@ -150,14 +150,14 @@ public class ProjectPackageTests
     public void A_byte_order_mark_and_a_one_line_layout_are_kept()
     {
         using var temp = new TempDir();
-        string marked = temp.File("Marked.csproj");
+        var marked = temp.File("Marked.csproj");
         File.WriteAllText(marked, "<Project Sdk=\"Microsoft.NET.Sdk\">\r\n  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>\r\n</Project>\r\n", new UTF8Encoding(true));
-        string oneLine = temp.Write("OneLine.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><PackageReference Include=\"First\" Version=\"1.0.0\" /></ItemGroup></Project>");
+        var oneLine = temp.Write("OneLine.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><PackageReference Include=\"First\" Version=\"1.0.0\" /></ItemGroup></Project>");
 
         ProjectPackageEditor.AddReference(marked, Id, "1.2.3");
         ProjectPackageEditor.AddReference(oneLine, Id, "1.2.3");
 
-        byte[] bytes = File.ReadAllBytes(marked);
+        var bytes = File.ReadAllBytes(marked);
         CollectionAssert.AreEqual(new byte[] { 0xEF, 0xBB, 0xBF }, bytes.Take(3).ToArray());
         Assert.AreEqual(
             "<Project Sdk=\"Microsoft.NET.Sdk\">\r\n  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>\r\n  <ItemGroup>\r\n    <PackageReference Include=\"WebCondenser.Build\" Version=\"1.2.3\" PrivateAssets=\"all\" />\r\n  </ItemGroup>\r\n</Project>\r\n",
