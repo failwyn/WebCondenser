@@ -1,0 +1,107 @@
+name: Release
+
+# A version tag builds, tests and publishes. Run by hand, it builds and tests only.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Versions come from the tag and the number of commits.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the tag
+        if: github.event_name == 'push'
+        run: |
+          if ((git rev-parse --is-shallow-repository) -eq 'true') { throw 'The checkout has no history, and the extension version counts commits.' }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'The tag is not on main.' }
+
+      - name: Test
+        run: dotnet test WebCondenser.slnx -c Release
+
+      - name: Pack the build package
+        run: dotnet pack src/WebCondenser.Build -c Release -o "$env:RUNNER_TEMP/release"
+
+      - name: Pack the command-line tool
+        run: dotnet pack src/WebCondenser.Cli -c Release -o "$env:RUNNER_TEMP/release"
+
+      - name: Build the extension
+        run: dotnet build src/WebCondenser.Vsix -c Release
+
+      - name: Check the version
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          foreach ($id in 'WebCondenser.Build', 'WebCondenser.Cli') {
+            if (-not (Test-Path "$env:RUNNER_TEMP/release/${id}.${env:TAG}.nupkg")) { throw "$id was not built as version ${env:TAG}." }
+          }
+
+      # The Marketplace page is the README, with links that work from there.
+      - name: Add the extension and its Marketplace page
+        run: |
+          $page = (Get-Content README.md -Raw) -replace '\A# .*\r?\n\s*', ''
+          $page = $page -replace '\]\((?![a-z]+:|#)', "](https://github.com/$env:GITHUB_REPOSITORY/blob/main/"
+          Set-Content "$env:RUNNER_TEMP/release/overview.md" $page -NoNewline
+          Copy-Item src/WebCondenser.Vsix/publishManifest.json, src/WebCondenser.Vsix/bin/Release/net10.0-windows8.0/WebCondenser.vsix "$env:RUNNER_TEMP/release"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Sign in to nuget.org
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # A version that is already there is left as it is.
+      - name: Push the packages
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "release\*.nupkg" --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      # Signs in as this workflow, or with a token when the VS_MARKETPLACE_TOKEN secret is set.
+      - name: Publish the extension
+        env:
+          MARKETPLACE_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
+          TOOLS_VERSION: 18.12.1606
+        run: |
+          dotnet package download "Microsoft.VSSDK.BuildTools@$env:TOOLS_VERSION" --output tools --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $publisher = "tools\microsoft.vssdk.buildtools\$env:TOOLS_VERSION\tools\VSSDK\bin\VsixPublisher.exe"
+          $signIn = if ($env:MARKETPLACE_TOKEN) { '-personalAccessToken', $env:MARKETPLACE_TOKEN } else { '-oidc' }
+          & $publisher publish -payload release\WebCondenser.vsix -publishManifest release\publishManifest.json @signIn

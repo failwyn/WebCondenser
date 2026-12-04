@@ -23,6 +23,7 @@ internal sealed class WebCondenserExtension : Extension
             MoreInfo = "https://github.com/failwyn/WebCondenser",
             Preview = true,
             PreviewImage = "preview.png",
+            Tags = ["bundler", "css", "esbuild", "javascript", "minifier", "sass", "scss"],
         },
 
         // Loaded with the solution so that file changes are seen from the start.
