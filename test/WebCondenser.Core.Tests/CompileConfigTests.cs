@@ -66,6 +66,50 @@ public class CompileConfigTests
     }
 
     [TestMethod]
+    public void A_script_entry_takes_the_babel_and_javascript_defaults()
+    {
+        using var temp = new TempDir();
+        temp.Write("compilerconfig.json", @"[
+  { ""inputFile"": ""Scripts/app.jsx"", ""outputFile"": ""wwwroot/js/app.js"" },
+  { ""inputFile"": ""Scripts/old.ES6"", ""outputFile"": ""wwwroot/js/old.js"", ""minify"": { ""enabled"": false }, ""options"": { ""target"": ""esnext"" } },
+  { ""inputFile"": ""Styles/site.scss"", ""outputFile"": ""wwwroot/css/site.css"" },
+  { ""inputFile"": ""Scripts/site.js"", ""outputFile"": ""wwwroot/js/site.es5.js"" }
+]");
+        temp.Write("compilerconfig.json.defaults", @"{
+  ""compilers"": { ""sass"": { ""style"": ""compressed"" }, ""babel"": { ""sourceMap"": true, ""target"": ""es2017"" } },
+  ""minifiers"": { ""css"": { ""gzip"": true }, ""javascript"": { ""renameLocals"": false } }
+}");
+
+        var result = CompileConfig.LoadProject(temp.Path);
+
+        Assert.IsEmpty(result.AllDiagnostics.ToList());
+        var script = result.Entries[0];
+        Assert.IsTrue(script.IsScript && script.IsSupported && !script.IsSass);
+        Assert.AreEqual("True", script.GetOption("sourceMap"));
+        Assert.AreEqual("es2017", script.GetOption("target"));
+        Assert.IsNull(script.GetOption("style"));
+        Assert.IsTrue(script.MinifiesOutput);
+        Assert.IsFalse(script.Minify.GetBool("renameLocals", true));
+        Assert.IsFalse(script.Minify.Gzip);
+
+        var own = result.Entries[1];
+        Assert.IsTrue(own.IsScript);
+        Assert.AreEqual("esnext", own.GetOption("target"), "the entry's own value wins");
+        Assert.IsFalse(own.MinifiesOutput);
+
+        var sass = result.Entries[2];
+        Assert.IsTrue(sass.IsSass && sass.IsSupported && !sass.IsScript);
+        Assert.IsNull(sass.GetOption("target"));
+        Assert.IsTrue(sass.Minify.Gzip);
+        Assert.IsTrue(sass.Minify.GetBool("renameLocals", true));
+
+        var plain = result.Entries[3];
+        Assert.IsTrue(plain.IsScript, "a .js file listed here is compiled as well");
+        Assert.AreEqual("es2017", plain.GetOption("target"));
+        Assert.IsFalse(plain.Minify.GetBool("renameLocals", true));
+    }
+
+    [TestMethod]
     public void Without_a_defaults_file_the_built_in_defaults_apply()
     {
         using var temp = new TempDir();

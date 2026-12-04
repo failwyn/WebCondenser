@@ -284,7 +284,7 @@ public class CombinedConfigTests
         Assert.AreEqual(DiagnosticCodes.ImportLeftOut, note.Code);
         Assert.AreEqual(import.TargetFile, note.File);
         StringAssert.Contains(note.Message, "compilerconfig.json.defaults");
-        StringAssert.Contains(note.Message, "compilers.less, compilers.nodesass, compilers.babel, minifiers.javascript.");
+        StringAssert.Contains(note.Message, "them: compilers.less, compilers.nodesass.");
         Assert.AreEqual(LegacyDefaults, temp.Read("compilerconfig.json.defaults.bak"), "the backup is the untouched original");
 
         var text = temp.Read("webcondenser.json").Replace("\r\n", "\n");
@@ -297,12 +297,18 @@ public class CombinedConfigTests
         // kept as written
         ""style"": ""compressed"",
         ""sourceMap"": false
+      },
+      ""babel"": {
+        ""sourceMap"": false
       }
     },
     ""minifiers"": {
       ""css"": {
         ""enabled"": true,
         ""gzip"": true
+      },
+      ""javascript"": {
+        ""enabled"": true
       }
     }
   }
@@ -335,7 +341,6 @@ public class CombinedConfigTests
         Assert.AreEqual(DiagnosticCodes.ImportLeftOut, import.Diagnostics.Single().Code);
         var text = temp.Read("webcondenser.json");
         Assert.DoesNotContain("less", text);
-        Assert.DoesNotContain("javascript", text);
         Assert.DoesNotContain("stylus", text);
         Assert.DoesNotContain("other", text);
 
@@ -358,6 +363,38 @@ public class CombinedConfigTests
         Assert.IsTrue(import.Success);
         StringAssert.Contains(temp.Read("webcondenser.json"), "\"compileDefaults\": {}");
         Assert.IsEmpty(CompileConfig.LoadProject(temp.Path).AllDiagnostics.ToList());
+    }
+
+    [TestMethod]
+    public void Import_says_once_that_scripts_are_no_longer_written_as_es5()
+    {
+        using var temp = new TempDir();
+        temp.Write("compilerconfig.json", @"[
+  { ""inputFile"": ""Styles/site.scss"", ""outputFile"": ""wwwroot/css/site.css"" },
+  { ""inputFile"": ""src/app.jsx"", ""outputFile"": ""wwwroot/js/app.js"" },
+  { ""inputFile"": ""src/old.ES6"", ""outputFile"": ""wwwroot/js/old.js"" },
+  { ""inputFile"": ""src/site.js"", ""outputFile"": ""wwwroot/js/site.es5.js"" }
+]");
+        using var single = new TempDir();
+        single.Write("compilerconfig.json", @"[ { ""inputFile"": ""app.jsx"", ""outputFile"": ""app.js"" } ]");
+
+        var import = ProjectImport.Import(temp.Path);
+        var again = ProjectImport.Import(temp.Path);
+        var one = ProjectImport.Import(single.Path);
+
+        Assert.IsTrue(import.Success);
+        var warning = import.Diagnostics.Single();
+        Assert.AreEqual(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.AreEqual(DiagnosticCodes.ScriptsNoLongerEs5, warning.Code);
+        Assert.AreEqual(import.TargetFile, warning.File);
+        StringAssert.StartsWith(warning.Message, "Web Compiler turned these scripts into ES5, through Babel: src/app.jsx, src/old.ES6, src/site.js. WebCondenser compiles them with esbuild");
+        StringAssert.StartsWith(one.Diagnostics.Single().Message, "Web Compiler turned this script into ES5, through Babel: app.jsx. WebCondenser compiles it with esbuild");
+
+        Assert.IsFalse(again.Changed);
+        Assert.IsEmpty(again.Diagnostics.ToList());
+        var later = CompileConfig.LoadProject(temp.Path).AllDiagnostics.Concat(new ProjectProcessor().Process(temp.Path).AllDiagnostics).ToList();
+        Assert.IsNotEmpty(later, "a build without engines has errors to report");
+        Assert.IsFalse(later.Any(d => d.Code == DiagnosticCodes.ScriptsNoLongerEs5), "a build does not repeat it");
     }
 
     [TestMethod]

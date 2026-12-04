@@ -50,7 +50,7 @@ public static class ProjectConfigEditor
         }
     }
 
-    // Adds a Sass file to the compile list, in whichever file holds that list. The stylesheet goes beside it unless outputFile names another place.
+    // Adds a Sass, .jsx or .es6 file to the compile list, in whichever file holds that list. The output goes beside it unless outputFile names another place.
     public static ProjectFileEdit AddCompileEntry(string projectDirectory, string inputFile, string? outputFile = null)
     {
         var directory = Path.GetFullPath(projectDirectory);
@@ -60,11 +60,11 @@ public static class ProjectConfigEditor
         {
             var input = Path.GetFullPath(Path.Combine(directory, inputFile));
             var name = Path.GetFileName(input);
-            var extension = Path.GetExtension(input);
+            var script = CompileEntry.IsJsxOrEs6File(name);
             var problem =
-                !extension.Equals(".scss", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".sass", StringComparison.OrdinalIgnoreCase)
-                    ? $"only .scss and .sass files can be compiled; '{name}' was not added."
-                : name.StartsWith("_", StringComparison.Ordinal)
+                !script && !CompileEntry.IsSassFile(name)
+                    ? $"only .scss, .sass, .jsx and .es6 files can be added to the compile list; '{name}' was not added."
+                : !script && name.StartsWith("_", StringComparison.Ordinal)
                     ? $"'{name}' is a partial; it is compiled through the files that use it."
                 : !File.Exists(input)
                     ? $"'{input}' was not found."
@@ -72,10 +72,10 @@ public static class ProjectConfigEditor
             var relativeInput = problem == null ? Relative(directory, input) : null;
             var relativeOutput = relativeInput == null
                 ? null
-                : outputFile == null ? Path.ChangeExtension(relativeInput, ".css") : Relative(directory, Path.GetFullPath(Path.Combine(directory, outputFile)));
+                : outputFile == null ? Path.ChangeExtension(relativeInput, script ? ".js" : ".css") : Relative(directory, Path.GetFullPath(Path.Combine(directory, outputFile)));
             if (problem == null && (relativeInput == null || relativeOutput == null))
             {
-                problem = $"'{name}' and its stylesheet must be inside the project folder '{directory}'.";
+                problem = $"'{name}' and its output must be inside the project folder '{directory}'.";
             }
 
             if (problem != null)

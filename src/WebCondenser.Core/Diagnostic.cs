@@ -85,6 +85,7 @@ public static class DiagnosticCodes
     public const string ProjectFileNotEditable = "WC1019";
     public const string PatternInvalid = "WC1020";
     public const string NotPresent = "WC1021";
+    public const string ScriptsNoLongerEs5 = "WC1022";
 
     public const string EngineError = "WC2001";
     public const string EngineWarning = "WC2002";

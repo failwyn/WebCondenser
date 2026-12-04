@@ -30,10 +30,12 @@ public class SchemaTests
         ""relativeUrls"": true,
         ""quietDeps"": true,
         ""autoPrefix"": ""last 2 versions, > 5%""
-      }
+      },
+      ""babel"": { ""sourceMap"": false, ""target"": ""es2017"", ""compact"": true }
     },
     ""minifiers"": {
-      ""css"": { ""enabled"": true, ""termSemicolons"": true, ""gzip"": false }
+      ""css"": { ""enabled"": true, ""termSemicolons"": true, ""gzip"": false },
+      ""javascript"": { ""enabled"": true, ""termSemicolons"": true, ""gzip"": false }
     }
   },
   ""compile"": [
@@ -45,6 +47,12 @@ public class SchemaTests
       ""options"": { ""relativeUrls"": false, ""quietDeps"": false },
       ""outputUTF8Identifier"": false,
       ""includeInProject"": false
+    },
+    {
+      ""inputFile"": ""Scripts/app.jsx"",
+      ""outputFile"": ""wwwroot/js/app.js"",
+      ""minify"": { ""renameLocals"": false },
+      ""options"": { ""sourceMap"": true, ""target"": ""chrome100,safari15.4"" }
     },
   ],
   ""bundles"": [
@@ -108,7 +116,8 @@ public class SchemaTests
         Assert.IsEmpty(bundles.AllDiagnostics.ToList());
         Assert.IsEmpty(compile.AllDiagnostics.ToList());
         Assert.HasCount(2, bundles.Bundles);
-        Assert.HasCount(1, compile.Entries);
+        Assert.HasCount(2, compile.Entries);
+        Assert.AreEqual("chrome100,safari15.4", compile.Entries[1].GetOption("target"));
         Assert.AreEqual("1.33.0", bundles.Settings.GetEngineVersion(EngineKind.LightningCss));
     }
 
@@ -126,6 +135,7 @@ public class SchemaTests
     [DataRow(@"{ ""bundles"": [ { ""outputFileName"": ""a.js"", ""inputFiles"": [ ], ""minify"": { ""enable"": true } } ] }", "$.bundles[0].minify.enable: not a known setting")]
     [DataRow(@"{ ""compile"": [ { ""inputFile"": ""a.scss"" } ] }", "$.compile[0]: outputFile is missing")]
     [DataRow(@"{ ""compile"": [ { ""inputFile"": ""a.scss"", ""outputFile"": ""a.css"", ""options"": { ""style"": ""nested"" } } ] }", "$.compile[0].options.style: not one of the listed values")]
+    [DataRow(@"{ ""compile"": [ { ""inputFile"": ""a.jsx"", ""outputFile"": ""a.js"", ""options"": { ""target"": ""es5 --bundle"" } } ] }", "$.compile[0].options.target: does not match the pattern")]
     [DataRow(@"{ ""compileDefaults"": { ""compilers"": { ""less"": { } } } }", "$.compileDefaults.compilers.less: not a known setting")]
     public void A_mistake_is_pointed_out(string json, string expected)
     {
@@ -152,7 +162,7 @@ public class SchemaTests
             ["properties"] = new Dictionary<string, object?>
             {
                 ["minify"] = Definition("minify"),
-                ["options"] = Definition("sassOptions"),
+                ["options"] = Definition("compileOptions"),
                 ["compileDefaults"] = Property("compileDefaults"),
             },
         };
@@ -222,8 +232,10 @@ public class SchemaTests
     {
         var project = Property("target").GetString("pattern")!;
         var bundle = Definition("minify").Get("properties").AsObject()!.Get("target").AsObject()!.GetString("pattern");
+        var script = Definition("compileOptions").Get("properties").AsObject()!.Get("target").AsObject()!.GetString("pattern");
 
         Assert.AreEqual(project, bundle);
+        Assert.AreEqual(project, script);
         Assert.AreEqual(ProjectSettings.IsValidTarget(target), Regex.IsMatch(target, project, RegexOptions.ECMAScript));
     }
 

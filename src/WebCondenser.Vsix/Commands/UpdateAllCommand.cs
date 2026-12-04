@@ -15,7 +15,7 @@ internal sealed class UpdateAllCommand : SolutionCommand
 
     public override CommandConfiguration CommandConfiguration => new("Compile and Bundle")
     {
-        TooltipText = "Compile the stylesheets and make the bundles of every project in the solution",
+        TooltipText = "Compile the stylesheets and scripts and make the bundles of every project in the solution",
         Shortcuts = [new CommandShortcutConfiguration(ModifierKey.ShiftLeftAlt, Key.I)],
     };
 

@@ -11,6 +11,7 @@ An output may be anywhere, such as in another project. The Visual Studio extensi
 - [Bundles](#bundles)
 - [Minify options](#minify-options)
 - [Compiling Sass](#compiling-sass)
+- [Compiling scripts](#compiling-scripts)
 - [Lightning CSS](#lightning-css)
 - [Build package properties](#build-package-properties)
 
@@ -25,7 +26,7 @@ An output may be anywhere, such as in another project. The Visual Studio extensi
     "lightningcss": "1.33.0"
   },
 
-  // Target for bundles that do not set their own.
+  // Target for bundles and compiled scripts that do not set their own.
   "target": "es2020",
 
   // What minifies stylesheets: "esbuild" or "lightningcss".
@@ -45,7 +46,7 @@ An output may be anywhere, such as in another project. The Visual Studio extensi
     }
   },
 
-  // Sass files to compile, each to one stylesheet.
+  // Files to compile: Sass to a stylesheet, .jsx, .es6 or .js to a script.
   "compile": [
     {
       "inputFile": "Styles/site.scss",
@@ -71,13 +72,13 @@ Every member is optional.
 | Member | Default | Meaning |
 |---|---|---|
 | `engines` | the versions released with WebCondenser | Exact versions of `esbuild`, `sass` and `lightningcss` to use. See [Engines](README.md#engines) in the README. |
-| `target` | `esnext` | The `minify.target` of every bundle that does not set one. |
+| `target` | `esnext` | The `minify.target` of every bundle that does not set one, and the `options.target` of every [compiled script](#compiling-scripts) that does not set one. |
 | `cssMinifier` | `esbuild` | The program that minifies stylesheets: `esbuild` or `lightningcss`. |
 | `compileDefaults` | none | Options applied to every compile entry. See [Defaults for every entry](#defaults-for-every-entry). |
-| `compile` | none | The Sass files to compile. See [Compiling Sass](#compiling-sass). |
+| `compile` | none | The files to compile. See [Compiling Sass](#compiling-sass) and [Compiling scripts](#compiling-scripts). |
 | `bundles` | none | The files to join and minify. See [Bundles](#bundles). |
 
-Stylesheets are compiled before the bundles are made, so a bundle can take a compiled stylesheet as input.
+The compile entries are built before the bundles are made, so a bundle can take a compiled stylesheet or script as input.
 
 ### Completion in the editor
 
@@ -155,7 +156,7 @@ A file whose own name holds `[` or `{` is taken as that file when it exists, and
 
 ## Minify options
 
-These go in the `minify` object of a bundle. A compile entry takes the same object for its minified copy; the stylesheet options apply there.
+These go in the `minify` object of a bundle. A compile entry takes the same object for its minified copy; the stylesheet options apply to a compiled stylesheet and the script options to a compiled script.
 
 ```jsonc
 "minify": {
@@ -225,7 +226,7 @@ A compile entry turns one `.scss` or `.sass` file into one stylesheet, and by de
 
 | Member | Default | Meaning |
 |---|---|---|
-| `inputFile` | required | The Sass file. Files of other languages (LESS, Stylus and so on) are skipped with a warning. |
+| `inputFile` | required | The Sass file. A `.jsx`, `.es6` or `.js` file is [compiled as a script](#compiling-scripts). Files of other languages (LESS, Stylus and so on) are skipped with a warning. |
 | `outputFile` | required | The stylesheet to write. |
 | `minify` | minify with the defaults | The [minify options](#minify-options) for the copy written as `<name>.min.css`. `"enabled": false` writes no copy. |
 | `sourceMap` | `false` | The same as `options.sourceMap`. |
@@ -270,11 +271,51 @@ An entry is compiled again when its input, or any file that input uses through `
 ```
 
 - `compilers.sass` takes the [Sass options](#sass-options).
-- `minifiers.css` takes the [minify options](#minify-options) for the minified copies.
+- `compilers.babel` takes the [script options](#compiling-scripts). The name is the one Web Compiler's defaults file has; esbuild does the compiling.
+- `minifiers.css` takes the [minify options](#minify-options) for the minified copies of stylesheets, and `minifiers.javascript` those for the minified copies of scripts.
 
 `relativeUrls` and `quietDeps` can only be turned off on the entry itself, not here. This matches Web Compiler.
 
-A project without `compileDefaults` in `webcondenser.json` reads `compilerconfig.json.defaults` instead, if it has one. Only its `compilers.sass` and `minifiers.css` sections are used.
+A project without `compileDefaults` in `webcondenser.json` reads `compilerconfig.json.defaults` instead, if it has one. Only its `compilers.sass`, `compilers.babel`, `minifiers.css` and `minifiers.javascript` sections are used.
+
+## Compiling scripts
+
+A compile entry whose input ends in `.jsx`, `.es6` or `.js` is turned into one plain JavaScript file by esbuild, and by default a minified copy is written beside it. This is the job Babel had in Web Compiler.
+
+```jsonc
+{
+  "inputFile": "Scripts/app.jsx",
+  "outputFile": "wwwroot/js/app.js",
+  "options": {
+    "sourceMap": true,
+    "target": "es2017"
+  }
+}
+```
+
+- JSX becomes `React.createElement` calls, in any of the three kinds of file. The page loads React itself, as before.
+- The rest of the syntax is left as written unless a `target` asks for older syntax.
+- The file is not bundled: `import` and `export` statements stay as they are.
+
+The members of the entry are the ones [a Sass entry](#compiling-sass) has. The minified copy is written as `<name>.min.js` and takes the script [minify options](#minify-options).
+
+A `.js` file is compiled only when an entry names it, and its `outputFile` must be another file, such as `site.es5.js` for `site.js`; an entry that would write over its own input is an error. In Visual Studio, **Add to Compile List** is offered on `.jsx` and `.es6` files. An entry for a `.js` file is written by hand, or comes from Web Compiler's file.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `sourceMap` | `false` | Put a source map inside the script. No separate `.map` file is written. |
+| `target` | the project's `target`, or `esnext` | The oldest language version or browsers the script must run on, written as for [`minify.target`](#all-files). The minified copy is held to the same target unless its own `minify.target` names another. |
+| `compact` | none | Accepted and ignored. It was a setting of Babel. |
+
+An entry is compiled again when its input is newer than the output. When esbuild reports an error, the previous script is left in place, and the error is reported with its file and line.
+
+With a target lower than the script's own syntax, esbuild may put small helper functions at the top of the output, each named `__` and a word, such as `__pow`.
+
+### The output is not ES5
+
+Web Compiler's Babel turned every script into ES5. esbuild leaves the syntax as written unless a `target` asks for older, and the oldest it can rewrite to is ES2015. A script that uses syntax newer than ES5 therefore no longer runs in Internet Explorer or another engine that only knows ES5. With `"target": "es5"`, such a script is an error that names each place, and nothing is written.
+
+An import of a compile list that holds scripts says this once. A build does not repeat it.
 
 ## Lightning CSS
 

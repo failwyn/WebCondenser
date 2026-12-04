@@ -20,7 +20,7 @@ public sealed class ProjectWatcherOptions
 // Watches a project folder and asks for one build per burst of changes to its sources or config files.
 public sealed class ProjectWatcher : IDisposable
 {
-    private static readonly string[] SourceExtensions = [".js", ".mjs", ".cjs", ".css", ".scss", ".sass"];
+    private static readonly string[] SourceExtensions = [".js", ".mjs", ".cjs", ".jsx", ".es6", ".css", ".scss", ".sass"];
     private static readonly string[] IgnoredFolders = ["node_modules", "bin", "obj", ".git", ".vs"];
 
     private readonly Func<IReadOnlyCollection<string>, CancellationToken, Task> _build;

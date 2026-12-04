@@ -89,7 +89,7 @@ The command-line tool and the build package read an existing `bundleconfig.json`
 
 The Visual Studio extension builds on save only in a project that has a `webcondenser.json`. A project with just the old files is left to the old extensions, so both can stay installed while you move one project at a time. The menu commands still work on the old files when you run them yourself.
 
-The old files are a fallback, list by list. A `webcondenser.json` with no `bundles` list takes the bundles from `bundleconfig.json`, and one with no `compile` list takes the stylesheets from `compilerconfig.json`. So you can add a `webcondenser.json` that holds only settings (`engines`, `target`, `cssMinifier`) while the old files go on saying what to build; those settings apply to their entries too. Once `webcondenser.json` has a list of its own, the old file for that list is ignored with a warning.
+The old files are a fallback, list by list. A `webcondenser.json` with no `bundles` list takes the bundles from `bundleconfig.json`, and one with no `compile` list takes the compile entries from `compilerconfig.json`. So you can add a `webcondenser.json` that holds only settings (`engines`, `target`, `cssMinifier`) while the old files go on saying what to build; those settings apply to their entries too. Once `webcondenser.json` has a list of its own, the old file for that list is ignored with a warning.
 
 To move the old files into `webcondenser.json`, run `webcondenser import`, or use **Import into webcondenser.json** on either file in Visual Studio. Entries and comments are carried over, anything that could not be is listed in the output, and the old files are renamed to `.bak`. The command line imports both files unless told otherwise (`--no-bundles`, `--no-compile`); the Visual Studio command imports the file it is run on, so a project can move one at a time.
 
@@ -98,7 +98,8 @@ In a project WebCondenser builds, keep the old tools away from the same files, o
 What is different:
 
 - Minification is done by esbuild, not NUglify. The output is equivalent but not byte for byte the same, and options that only NUglify understood are ignored with a warning.
-- Only Sass (`.scss` and `.sass`) is compiled. Entries for LESS, Stylus and other languages are skipped with a warning.
+- Sass (`.scss` and `.sass`) and scripts (`.jsx`, `.es6` and `.js`) are compiled. Entries for LESS, Stylus and other languages are skipped with a warning.
+- Scripts are compiled by esbuild, not Babel, and are no longer turned into ES5: JSX is rewritten and the rest of the syntax is left as written. An import says so once. See [Compiling scripts](CONFIGURATION.md#compiling-scripts).
 - HTML bundles are skipped with a warning.
 
 ## TypeScript and other steps that make scripts

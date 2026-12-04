@@ -139,8 +139,9 @@ internal sealed class App
         {
             var written = host.Written;
             var all = result.AllDiagnostics.ToList();
+            var scripts = result.Compiled.Count(c => c.Entry.IsScript);
             _out.WriteLine(
-                $"{Count(result.Compiled.Count, "stylesheet")}, {Count(result.Bundles.Count, "bundle")}: {Count(written, "file")} written, " +
+                $"{Count(result.Compiled.Count - scripts, "stylesheet")}, {(scripts > 0 ? Count(scripts, "script") + ", " : "")}{Count(result.Bundles.Count, "bundle")}: {Count(written, "file")} written, " +
                 $"{Count(all.Count(d => d.Severity == DiagnosticSeverity.Warning), "warning")}, {Count(all.Count(d => d.Severity == DiagnosticSeverity.Error), "error")} " +
                 $"in {watch.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s");
         }

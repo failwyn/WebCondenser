@@ -418,8 +418,25 @@ public class SettingsTests
     }
 
     [TestMethod]
+    public void A_script_is_added_with_its_output_beside_it()
+    {
+        using var temp = new TempDir();
+        temp.Write("Scripts/app.jsx", "const el = <p />;");
+        temp.Write("Scripts/_old.es6", "let a = 1;");
+
+        var first = ProjectConfigEditor.AddCompileEntry(temp.Path, "Scripts/app.jsx");
+        var second = ProjectConfigEditor.AddCompileEntry(temp.Path, "Scripts/_old.es6", "wwwroot/js/old.js");
+
+        Assert.IsTrue(first.Changed && second.Changed, string.Join(Environment.NewLine, first.Diagnostics.Concat(second.Diagnostics).Select(d => d.ToString())));
+        var entries = CompileConfig.LoadProject(temp.Path).Entries;
+        CollectionAssert.AreEqual(new[] { "Scripts/app.js", "wwwroot/js/old.js" }, entries.Select(e => e.OutputFile).ToArray());
+        Assert.IsTrue(entries.All(e => e.IsScript));
+    }
+
+    [TestMethod]
     [DataRow("_colors.scss")]
     [DataRow("site.less")]
+    [DataRow("plain.js")]
     [DataRow("missing.scss")]
     [DataRow(@"..\outside.scss")]
     public void A_file_that_cannot_be_compiled_is_not_added(string input)
@@ -427,6 +444,7 @@ public class SettingsTests
         using var temp = new TempDir();
         temp.Write("project/_colors.scss", "$c: red;");
         temp.Write("project/site.less", ".a { }");
+        temp.Write("project/plain.js", "var a = 1;");
         temp.Write("outside.scss", ".a { }");
 
         var edit = ProjectConfigEditor.AddCompileEntry(temp.File("project"), input);

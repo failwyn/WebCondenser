@@ -35,7 +35,7 @@
       }
     },
     "target": {
-      "description": "The target of every bundle that does not set minify.target: a language version such as es2020, or a list of browsers such as chrome100,safari15,firefox102. esnext leaves the syntax as written.",
+      "description": "The target of every bundle that does not set minify.target and of every compiled script that does not set options.target: a language version such as es2020, or a list of browsers such as chrome100,safari15,firefox102. esnext leaves the syntax as written.",
       "type": "string",
       "pattern": "^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*$",
       "default": "esnext"
@@ -51,21 +51,27 @@
       "additionalProperties": false,
       "properties": {
         "compilers": {
-          "description": "Compiler options for every compile entry.",
+          "description": "Compiler options for every compile entry: sass for .scss and .sass files, babel for .js, .jsx and .es6 files. babel is the name Web Compiler gave that section; esbuild compiles those files.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "sass": {
-              "$ref": "#/definitions/sassOptions"
+              "$ref": "#/definitions/compileOptions"
+            },
+            "babel": {
+              "$ref": "#/definitions/compileOptions"
             }
           }
         },
         "minifiers": {
-          "description": "Minify options for the minified copy of every compiled stylesheet.",
+          "description": "Minify options for the minified copy of every compiled file: css for stylesheets, javascript for scripts.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "css": {
+              "$ref": "#/definitions/minify"
+            },
+            "javascript": {
               "$ref": "#/definitions/minify"
             }
           }
@@ -73,7 +79,7 @@
       }
     },
     "compile": {
-      "description": "The Sass files to compile, each to one stylesheet. Stylesheets are compiled before the bundles are made, so a bundle can take a compiled stylesheet as input.",
+      "description": "The files to compile: a Sass file to a stylesheet, a .js, .jsx or .es6 file to a script. They are compiled before the bundles are made, so a bundle can take a compiled file as input.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/compileEntry"
@@ -132,18 +138,18 @@
       }
     },
     "compileEntry": {
-      "description": "Turns one Sass file into one stylesheet and, unless minify.enabled is false, writes a minified copy beside it.",
+      "description": "Turns one Sass file into one stylesheet, or one .js, .jsx or .es6 file into one script, and, unless minify.enabled is false, writes a minified copy beside it.",
       "type": "object",
       "additionalProperties": false,
       "required": ["inputFile", "outputFile"],
       "properties": {
         "inputFile": {
-          "description": "The .scss or .sass file to compile.",
+          "description": "The .scss, .sass, .js, .jsx or .es6 file to compile.",
           "type": "string",
           "minLength": 1
         },
         "outputFile": {
-          "description": "The stylesheet to write.",
+          "description": "The stylesheet or script to write. It cannot be the input file itself.",
           "type": "string",
           "minLength": 1
         },
@@ -156,10 +162,10 @@
           "default": false
         },
         "options": {
-          "$ref": "#/definitions/sassOptions"
+          "$ref": "#/definitions/compileOptions"
         },
         "outputUTF8Identifier": {
-          "description": "Start the stylesheet, and its minified copy, with a UTF-8 byte order mark.",
+          "description": "Start the output, and its minified copy, with a UTF-8 byte order mark.",
           "type": "boolean",
           "default": true
         },
@@ -171,7 +177,7 @@
       }
     },
     "minify": {
-      "description": "How the output is minified. On a compile entry these options are for the copy written as <name>.min.css.",
+      "description": "How the output is minified. On a compile entry these options are for the copy written as <name>.min.css or <name>.min.js.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -250,48 +256,57 @@
         }
       }
     },
-    "sassOptions": {
-      "description": "Options for Sass.",
+    "compileOptions": {
+      "description": "Options for the compiler: Sass for a .scss or .sass file, esbuild for a .js, .jsx or .es6 file.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "sourceMap": {
-          "description": "Put a source map inside the stylesheet. No separate .map file is written.",
+          "description": "Put a source map inside the output. No separate .map file is written.",
           "type": "boolean",
           "default": false
         },
         "embedSources": {
-          "description": "Include the text of the Sass files in the source map. false makes the stylesheet much smaller.",
+          "description": "Sass only. Include the text of the Sass files in the source map. false makes the stylesheet much smaller.",
           "type": "boolean",
           "default": true
         },
         "sourceMapUrls": {
-          "description": "How the source map names the Sass files.",
+          "description": "Sass only. How the source map names the Sass files.",
           "enum": ["relative", "absolute"],
           "default": "relative"
         },
         "style": {
-          "description": "The layout of the stylesheet Sass writes.",
+          "description": "Sass only. The layout of the stylesheet Sass writes.",
           "enum": ["expanded", "compressed"],
           "default": "expanded"
         },
         "loadPaths": {
-          "description": "Folders Sass searches for @use and @import, separated by ; or ,.",
+          "description": "Sass only. Folders Sass searches for @use and @import, separated by ; or ,.",
           "type": "string"
         },
         "relativeUrls": {
-          "description": "Rewrite relative url(...) paths so they still point at the same files from the output's folder. It can only be turned off on the entry itself, not in compileDefaults.",
+          "description": "Sass only. Rewrite relative url(...) paths so they still point at the same files from the output's folder. It can only be turned off on the entry itself, not in compileDefaults.",
           "type": "boolean",
           "default": true
         },
         "quietDeps": {
-          "description": "Passed to Sass as --quiet-deps. It can only be turned off on the entry itself, not in compileDefaults.",
+          "description": "Sass only. Passed to Sass as --quiet-deps. It can only be turned off on the entry itself, not in compileDefaults.",
           "type": "boolean",
           "default": true
         },
         "autoPrefix": {
-          "description": "Add vendor prefixes for these browsers, written as a Browserslist query such as: last 2 versions, > 5%. Lightning CSS adds them.",
+          "description": "Sass only. Add vendor prefixes for these browsers, written as a Browserslist query such as: last 2 versions, > 5%. Lightning CSS adds them.",
           "type": "string"
+        },
+        "target": {
+          "description": "Scripts only. The oldest language version or browsers the compiled script must run on, as esbuild writes it: es2017, or a list such as chrome100,safari15,firefox102. esnext leaves the syntax as written. Defaults to the project's target.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*$"
+        },
+        "compact": {
+          "description": "Ignored. A setting of Babel, the compiler Web Compiler used for scripts; an old configuration that has it still builds.",
+          "doNotSuggest": true
         }
       }
     }

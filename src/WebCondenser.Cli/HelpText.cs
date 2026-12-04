@@ -19,7 +19,7 @@ Usage:
                                                prepare a machine without internet access
 
 path is a project folder (default: the current folder) or one config file. bundleconfig.json
-builds only the bundles, compilerconfig.json only the stylesheets, webcondenser.json everything.
+builds only the bundles, compilerconfig.json only the compile entries, webcondenser.json everything.
 
 Build options:
   -f, --force                    Rebuild even when the outputs are up to date

@@ -14,13 +14,13 @@ public sealed class CompileProcessorOptions
     // Full path to Dart Sass's dart.exe; sass.snapshot must sit beside it.
     public string? SassPath { get; set; }
 
-    // Full path to esbuild; only needed for entries that are also minified.
+    // Full path to esbuild; needed for script entries and for minified copies.
     public string? EsbuildPath { get; set; }
 
     // Full path to Lightning CSS; only needed for entries that set autoPrefix.
     public string? LightningCssPath { get; set; }
 
-    // Target for the minified copy when nothing more specific sets one.
+    // Target for scripts and minified copies when nothing more specific sets one.
     public string? DefaultTarget { get; set; }
 
     // Compile even when the output is newer than every file it depends on.
@@ -33,7 +33,7 @@ public sealed class CompileProcessorOptions
     public Func<string, bool>? AllowOutput { get; set; }
 }
 
-// Compiles a Sass entry to CSS and, when the entry asks for it, writes a minified copy.
+// Compiles a Sass entry to CSS, or a script entry to JavaScript, and writes a minified copy when the entry asks for one.
 public sealed class CompileProcessor
 {
     // The "file" member of an embedded source map, which names the temporary output.
@@ -80,7 +80,7 @@ public sealed class CompileProcessor
     internal static IReadOnlyList<string> GeneratedFiles(CompileEntry entry)
     {
         var files = new List<string>();
-        if (!entry.IsSass)
+        if (!entry.IsSupported)
         {
             return files;
         }
@@ -122,9 +122,21 @@ public sealed class CompileProcessor
 
     private void ProcessCore(CompileEntry entry, CompileResult result, CancellationToken cancellationToken)
     {
-        if (!entry.IsSass)
+        if (!entry.IsSupported)
         {
-            result.Add(Warning(entry, DiagnosticCodes.CompilerNotSupported, $"only .scss and .sass files can be compiled; '{entry.InputFile}' was skipped."));
+            result.Add(Warning(entry, DiagnosticCodes.CompilerNotSupported, $"only .scss, .sass, .js, .jsx and .es6 files can be compiled; '{entry.InputFile}' was skipped."));
+            return;
+        }
+
+        // An entry must not write over its own input.
+        string[] written = entry.MinifiesOutput ? [entry.OutputPath, MinFile(entry)] : [entry.OutputPath];
+        if (written.Contains(entry.InputPath, PathUtil.PathComparer))
+        {
+            result.Add(new Diagnostic(
+                DiagnosticSeverity.Error,
+                DiagnosticCodes.CompileEntryInvalid,
+                $"'{entry.InputFile}' would be overwritten by its own output; give outputFile another name.",
+                entry.ConfigFile));
             return;
         }
 
@@ -141,6 +153,12 @@ public sealed class CompileProcessor
             return;
         }
 
+        if (entry.IsScript)
+        {
+            ProcessScript(entry, result, cancellationToken);
+            return;
+        }
+
         var options = SassOptions.FromEntry(entry, result.DiagnosticList);
         if (!_options.Force && IsUpToDate(entry, options))
         {
@@ -153,8 +171,94 @@ public sealed class CompileProcessor
 
         if (entry.MinifiesOutput)
         {
-            Minify(entry, result, cancellationToken);
+            Minify(entry, entry.Minify, result, cancellationToken);
         }
+    }
+
+    private void ProcessScript(CompileEntry entry, CompileResult result, CancellationToken cancellationToken)
+    {
+        // Most specific wins: the entry's options.target, then webcondenser.json, then the host's default.
+        var target = entry.GetOption("target") ?? ProjectSettings.Load(entry.BaseDirectory).Target ?? _options.DefaultTarget ?? EsbuildSettings.DefaultTarget;
+        if (!EsbuildSettings.IsValidTarget(target))
+        {
+            result.Add(Warning(entry, DiagnosticCodes.OptionNotSupported, $"'{target}' is not a valid target; '{EsbuildSettings.DefaultTarget}' was used."));
+            target = EsbuildSettings.DefaultTarget;
+        }
+
+        if (!_options.Force && WrittenAfterSettings(entry) is DateTime written && File.GetLastWriteTimeUtc(entry.InputPath) < written)
+        {
+            result.UpToDate = true;
+        }
+        else if (!CompileScript(entry, target, result, cancellationToken))
+        {
+            return;
+        }
+
+        if (!entry.MinifiesOutput)
+        {
+            return;
+        }
+
+        // The copy is held to the script's target unless it names its own.
+        var minify = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["target"] = target };
+        foreach (var pair in entry.Minify.Values)
+        {
+            minify[pair.Key] = pair.Value;
+        }
+
+        Minify(entry, new MinifySettings(minify), result, cancellationToken);
+    }
+
+    private bool CompileScript(CompileEntry entry, string target, CompileResult result, CancellationToken cancellationToken)
+    {
+        var esbuild = _options.EsbuildPath;
+        if (string.IsNullOrEmpty(esbuild) || !File.Exists(esbuild))
+        {
+            result.Add(new Diagnostic(
+                DiagnosticSeverity.Error,
+                DiagnosticCodes.EngineMissing,
+                string.IsNullOrEmpty(esbuild) ? "esbuild is not available, so nothing was compiled." : $"esbuild was not found at '{esbuild}'.",
+                entry.ConfigFile));
+            return false;
+        }
+
+        var output = entry.OutputPath;
+        var sourceMap = entry.SourceMap || (bool.TryParse(entry.GetOption("sourceMap"), out var asked) && asked);
+        var temp = TempFile(output, sourceMap, ".js");
+        try
+        {
+            if (!new EsbuildRunner(esbuild!).Transform(entry.InputPath, temp, target, sourceMap, entry.BaseDirectory, result.DiagnosticList, cancellationToken))
+            {
+                return false;
+            }
+
+            result.AddFile(output, OutputWriter.Write(output, OutputWriter.Encode(TextFile.Read(temp), entry.OutputUtf8Identifier), touchWhenUnchanged: true));
+            return true;
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception ex) when (FileProblem.Is(ex))
+            {
+            }
+        }
+    }
+
+    // Beside the output when a source map is written, so the relative paths in the map are right.
+    private string TempFile(string output, bool besideOutput, string extension)
+    {
+        if (besideOutput)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            return output + ".tmp";
+        }
+
+        var folder = Path.Combine(_options.TempDirectory ?? Path.GetTempPath(), "WebCondenser");
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, Guid.NewGuid().ToString("N") + extension);
     }
 
     private bool Compile(CompileEntry entry, SassOptions options, CompileResult result, CancellationToken cancellationToken)
@@ -185,21 +289,7 @@ public sealed class CompileProcessor
 
         var output = entry.OutputPath;
         var outputDirectory = Path.GetDirectoryName(output)!;
-
-        // Beside the output, so the relative paths in the source map are right.
-        string temp;
-        if (options.SourceMap)
-        {
-            Directory.CreateDirectory(outputDirectory);
-            temp = output + ".tmp";
-        }
-        else
-        {
-            var folder = Path.Combine(_options.TempDirectory ?? Path.GetTempPath(), "WebCondenser");
-            Directory.CreateDirectory(folder);
-            temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".css");
-        }
-
+        var temp = TempFile(output, options.SourceMap, ".css");
         var prefixed = temp + ".prefixed";
         try
         {
@@ -309,15 +399,15 @@ public sealed class CompileProcessor
         return css + "/*# sourceMappingURL=data:application/json;charset=utf-8;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + " */";
     }
 
-    // The minified copy is an ordinary one-file bundle of the compiled stylesheet.
-    private void Minify(CompileEntry entry, CompileResult result, CancellationToken cancellationToken)
+    // The minified copy is an ordinary one-file bundle of the compiled output.
+    private void Minify(CompileEntry entry, MinifySettings minify, CompileResult result, CancellationToken cancellationToken)
     {
-        var bundle = new Bundle(entry.ConfigFile, entry.OutputFile, [entry.OutputFile], entry.Minify)
+        var bundle = new Bundle(entry.ConfigFile, entry.OutputFile, [entry.OutputFile], minify)
         {
             Utf8Identifier = entry.OutputUtf8Identifier,
         };
 
-        // A warning in the settings file belongs to the project, not to each stylesheet.
+        // A warning in the settings file belongs to the project, not to each entry.
         var settings = ProjectSettings.Load(bundle.BaseDirectory);
         var minified = settings.HasErrors
             ? _minifier.Process(bundle, cancellationToken)
@@ -336,10 +426,25 @@ public sealed class CompileProcessor
 
     private static bool IsUpToDate(CompileEntry entry, SassOptions options)
     {
+        if (WrittenAfterSettings(entry) is not DateTime written)
+        {
+            return false;
+        }
+
+        var loadPaths = options.LoadPaths.Select(p => PathUtil.Resolve(entry.BaseDirectory, p));
+        var files = SassDependencies.Resolve(entry.InputPath, loadPaths, out var complete);
+
+        // A reference that could not be followed might hide a newer file.
+        return complete && files.All(f => File.GetLastWriteTimeUtc(f) < written);
+    }
+
+    // When the output was written, or null when it is missing or older than a file that holds its settings.
+    private static DateTime? WrittenAfterSettings(CompileEntry entry)
+    {
         var output = entry.OutputPath;
         if (!File.Exists(output))
         {
-            return false;
+            return null;
         }
 
         var written = File.GetLastWriteTimeUtc(output);
@@ -350,16 +455,7 @@ public sealed class CompileProcessor
             Path.Combine(directory, CompileConfig.DefaultsFileName),
             Path.Combine(directory, ProjectSettings.FileName),
         ];
-        if (settings.Any(f => File.Exists(f) && File.GetLastWriteTimeUtc(f) >= written))
-        {
-            return false;
-        }
-
-        var loadPaths = options.LoadPaths.Select(p => PathUtil.Resolve(directory, p));
-        var files = SassDependencies.Resolve(entry.InputPath, loadPaths, out var complete);
-
-        // A reference that could not be followed might hide a newer file.
-        return complete && files.All(f => File.GetLastWriteTimeUtc(f) < written);
+        return settings.Any(f => File.Exists(f) && File.GetLastWriteTimeUtc(f) >= written) ? null : written;
     }
 
     private static Diagnostic Warning(CompileEntry entry, string code, string message) =>

@@ -9,12 +9,12 @@ using Microsoft.VisualStudio.Extensibility.Shell;
 
 namespace WebCondenser.Vsix.Commands;
 
-// Puts the selected Sass file in its project's compile list and compiles it.
+// Puts the selected Sass file or script in its project's compile list and compiles it.
 [VisualStudioContribution]
 internal sealed class AddCompileCommand : Command
 {
-    // A partial, whose name starts with an underscore, is compiled through the files that use it.
-    private const string SassFile = @"^[^_].*\.(scss|sass)$";
+    // A Sass partial, whose name starts with an underscore, is compiled through the files that use it.
+    private const string CompilableFile = @"^([^_].*\.(scss|sass)|.+\.(jsx|es6))$";
 
     private readonly ProjectBuilder _builder;
     private readonly SolutionWatcher _watcher;
@@ -29,8 +29,8 @@ internal sealed class AddCompileCommand : Command
 
     public override CommandConfiguration CommandConfiguration => new("Add to Compile List")
     {
-        TooltipText = "Compile this Sass file to a stylesheet, now and whenever it or a file it uses changes",
-        VisibleWhen = ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, SassFile),
+        TooltipText = "Compile this Sass file to a stylesheet, or this .jsx or .es6 file to a script, now and whenever it or a file it uses changes",
+        VisibleWhen = ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, CompilableFile),
     };
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)

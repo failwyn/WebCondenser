@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Commands;
+using Microsoft.VisualStudio.Extensibility.Shell;
 
 namespace WebCondenser.Vsix.Commands;
 
@@ -44,5 +45,12 @@ internal sealed class ImportCommand : ProjectCommand
         _log.Write(result.Changed
             ? $"[{name}] imported {string.Join(", ", result.ImportedFiles.Select(Path.GetFileName))} into {Path.GetFileName(result.TargetFile)}; the old files were renamed to .bak"
             : $"[{name}] nothing was imported");
+
+        // Said here once; no build repeats it.
+        var notEs5 = result.Diagnostics.FirstOrDefault(d => d.Code == DiagnosticCodes.ScriptsNoLongerEs5);
+        if (notEs5 != null)
+        {
+            await this.Extensibility.Shell().ShowPromptAsync(notEs5.Message, PromptOptions.OK, cancellationToken);
+        }
     }
 }

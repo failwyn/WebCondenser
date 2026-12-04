@@ -135,8 +135,8 @@ public static class CompileConfig
 
     private static List<CompileEntry> ReadEntries(List<object?> entries, string configFile, Dictionary<string, object?>? defaults, List<Diagnostic> diagnostics)
     {
-        var sassDefaults = defaults?.Get("compilers").AsObject()?.Get("sass").AsObject();
-        var cssMinifier = defaults?.Get("minifiers").AsObject()?.Get("css").AsObject();
+        var compilers = defaults?.Get("compilers").AsObject();
+        var minifiers = defaults?.Get("minifiers").AsObject();
 
         var result = new List<CompileEntry>();
         for (var i = 0; i < entries.Count; i++)
@@ -167,12 +167,12 @@ public static class CompileConfig
 
             // The entry's own minify settings win; the defaults fill in what it leaves out.
             var minify = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            if (cssMinifier != null && output!.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
+            var minifier = output!.EndsWith(".css", StringComparison.OrdinalIgnoreCase) ? "css"
+                : output.EndsWith(".js", StringComparison.OrdinalIgnoreCase) ? "javascript"
+                : null;
+            foreach (var pair in (minifier == null ? null : minifiers?.Get(minifier).AsObject()) ?? [])
             {
-                foreach (var pair in cssMinifier)
-                {
-                    minify[pair.Key] = pair.Value;
-                }
+                minify[pair.Key] = pair.Value;
             }
 
             foreach (var pair in entry.Get("minify").AsObject() ?? [])
@@ -186,7 +186,7 @@ public static class CompileConfig
                 output!,
                 new MinifySettings(minify),
                 entry.Get("options").AsObject(),
-                sassDefaults,
+                compilers?.Get(CompileEntry.IsScriptFile(input!) ? "babel" : "sass").AsObject(),
                 sourceMap: AsBool(entry.Get("sourceMap"), false),
                 includeInProject: AsBool(entry.Get("includeInProject"), true),
                 outputUtf8Identifier: AsBool(entry.Get("outputUTF8Identifier"), true)));

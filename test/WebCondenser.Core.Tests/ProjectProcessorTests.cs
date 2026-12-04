@@ -56,6 +56,9 @@ public class ProjectProcessorTests
         CollectionAssert.AreEqual(new[] { EngineKind.Sass }, Required(Compile("site.scss", NoMinify), Bundle("all.js", NoMinify)));
         CollectionAssert.AreEqual(new[] { EngineKind.Esbuild }, Required("[]", Bundle("all.min.js")));
         CollectionAssert.AreEqual(new[] { EngineKind.Esbuild }, Required(Compile("site.less"), Bundle("all.min.css")));
+        CollectionAssert.AreEqual(new[] { EngineKind.Esbuild }, Required(Compile("app.jsx", NoMinify), "[]"));
+        CollectionAssert.AreEqual(new[] { EngineKind.Esbuild }, Required(Compile("plain.js", NoMinify), "[]"));
+        CollectionAssert.AreEqual(new[] { EngineKind.Sass, EngineKind.Esbuild }, Required(Compile("site.scss", NoMinify + @" }, { ""inputFile"": ""old.es6"", ""outputFile"": ""old.js"""), "[]"));
         Assert.IsEmpty(Required(Compile("site.less"), Bundle("page.min.html")));
         Assert.IsEmpty(Required("[]", "[]"));
     }

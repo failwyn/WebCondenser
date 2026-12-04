@@ -270,6 +270,32 @@ public class CliTests
     }
 
     [TestMethod]
+    [TestCategory("Integration")]
+    public void The_note_about_es5_comes_with_the_import_and_not_with_a_build()
+    {
+        using var temp = new TempDir();
+        temp.Write("src/app.jsx", "const el = <p />;\n");
+        temp.Write("compilerconfig.json", @"[ { ""inputFile"": ""src/app.jsx"", ""outputFile"": ""js/app.js"" } ]");
+        string[] build = [temp.Path, "--offline", "--engine-cache", temp.File("cache"), "--esbuild-path", TestEngine.EsbuildPath];
+
+        var before = Run(build);
+        var import = Run("import", temp.Path);
+        var after = Run(build);
+
+        Assert.AreEqual(App.Ok, import.ExitCode, import.Error);
+        var said = import.Out + import.Error;
+        Assert.AreEqual(said.IndexOf("WC1022", System.StringComparison.Ordinal), said.LastIndexOf("WC1022", System.StringComparison.Ordinal), "said once");
+        StringAssert.Contains(import.Error, "webcondenser.json: warning WC1022: Web Compiler turned this script into ES5, through Babel: src/app.jsx.");
+
+        Assert.AreEqual(App.Ok, before.ExitCode, before.Error);
+        Assert.AreEqual(App.Ok, after.ExitCode, after.Error);
+        Assert.DoesNotContain("WC1022", before.Out + before.Error + after.Out + after.Error);
+        StringAssert.Contains(before.Out, "0 stylesheets, 1 script, 0 bundles: 2 files written, 0 warnings, 0 errors");
+        StringAssert.Contains(after.Out, "0 stylesheets, 1 script, 0 bundles: 0 files written, 0 warnings, 0 errors");
+        StringAssert.Contains(temp.Read("js/app.js"), "React.createElement(\"p\", null)");
+    }
+
+    [TestMethod]
     public void Import_can_keep_the_old_files_and_skip_one_kind()
     {
         using var temp = NewProject();

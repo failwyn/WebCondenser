@@ -8,7 +8,7 @@ using WebCondenser.Engines;
 
 namespace WebCondenser.Build;
 
-// Compiles the project's stylesheets and makes its bundles.
+// Compiles the project's stylesheets and scripts and makes its bundles.
 public sealed class BuildTask : CondenserTask
 {
     // The package this task came from; its tools folder holds the engines.

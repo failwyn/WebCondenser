@@ -15,7 +15,7 @@ internal sealed class UpdateCommand : ProjectCommand
 
     public override CommandConfiguration CommandConfiguration => new("Compile and Bundle")
     {
-        TooltipText = "Compile the stylesheets and make the bundles that are out of date",
+        TooltipText = "Compile the stylesheets and scripts and make the bundles that are out of date",
     };
 
     protected override Task RunAsync(string target, CancellationToken cancellationToken) =>

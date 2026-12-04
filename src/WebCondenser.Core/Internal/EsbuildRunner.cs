@@ -19,7 +19,7 @@ internal sealed class EngineRunResult
     public bool Success { get; set; }
 }
 
-// Minifies each input on its own; esbuild never bundles them.
+// Minifies each input on its own, or compiles one script; esbuild never bundles them.
 internal sealed class EsbuildRunner : IMinifier
 {
     // Windows rejects command lines longer than 32,767 characters.
@@ -65,6 +65,48 @@ internal sealed class EsbuildRunner : IMinifier
         }
 
         return result;
+    }
+
+    // Rewrites one script as plain JavaScript, its JSX included, without bundling what it imports.
+    public bool Transform(
+        string input,
+        string output,
+        string target,
+        bool sourceMap,
+        string workingDirectory,
+        List<Diagnostic> diagnostics,
+        CancellationToken cancellationToken)
+    {
+        var relative = PathUtil.GetRelativePath(workingDirectory, input) ?? input;
+        var path = relative.StartsWith("../", StringComparison.Ordinal) ? input : relative.Replace('/', Path.DirectorySeparatorChar);
+
+        // A name that starts with a dash would be read as an option.
+        if (path.StartsWith("-", StringComparison.Ordinal))
+        {
+            path = "." + Path.DirectorySeparatorChar + path;
+        }
+
+        var common = new StringBuilder();
+        common.Append(' ').Append(ProcessRunner.Quote("--loader:" + Path.GetExtension(input) + "=jsx"));
+        common.Append(" --target=").Append(target).Append(" --charset=utf8");
+        if (sourceMap)
+        {
+            common.Append(" --sourcemap=inline");
+        }
+
+        common.Append(" --log-level=error --log-limit=0 --color=false ");
+        common.Append(ProcessRunner.Quote("--outfile=" + output));
+
+        var result = new EngineRunResult { Success = true };
+        Run(new StringBuilder(ProcessRunner.Quote(path)), common, workingDirectory, result, cancellationToken);
+        if (result.Success && !File.Exists(output))
+        {
+            result.Success = false;
+            result.Diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.EngineFailed, "esbuild did not produce the expected output."));
+        }
+
+        diagnostics.AddRange(result.Diagnostics);
+        return result.Success;
     }
 
     // Finds inputs esbuild would rewrite with global helper functions because the target is too low.

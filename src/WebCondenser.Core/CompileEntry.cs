@@ -79,17 +79,16 @@ public sealed class CompileEntry
 
     public string OutputPath => PathUtil.Resolve(BaseDirectory, OutputFile);
 
-    public bool IsSass
-    {
-        get
-        {
-            var extension = Path.GetExtension(InputFile);
-            return extension.Equals(".scss", StringComparison.OrdinalIgnoreCase) || extension.Equals(".sass", StringComparison.OrdinalIgnoreCase);
-        }
-    }
+    public bool IsSass => IsSassFile(InputFile);
 
-    // True when a .min.css copy is written beside the output.
-    public bool MinifiesOutput => Minify.Enabled && OutputFile.EndsWith(".css", StringComparison.OrdinalIgnoreCase);
+    // A .js, .jsx or .es6 file, which becomes plain JavaScript.
+    public bool IsScript => IsScriptFile(InputFile);
+
+    // False for a language that is not compiled here, such as LESS.
+    public bool IsSupported => IsSass || IsScript;
+
+    // True when a .min copy is written beside the output.
+    public bool MinifiesOutput => Minify.Enabled && OutputFile.EndsWith(IsScript ? ".js" : ".css", StringComparison.OrdinalIgnoreCase);
 
     // The browsers to add vendor prefixes for, as a browserslist query; null when the entry asks for none.
     public string? AutoPrefix => GetOption("autoPrefix") is string query && query.Trim().Length > 0 ? query.Trim() : null;
@@ -109,6 +108,16 @@ public sealed class CompileEntry
 
         return value == null ? null : Convert.ToString(value, CultureInfo.InvariantCulture);
     }
+
+    internal static bool IsSassFile(string file) =>
+        file.EndsWith(".scss", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".sass", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsScriptFile(string file) =>
+        file.EndsWith(".js", StringComparison.OrdinalIgnoreCase) || IsJsxOrEs6File(file);
+
+    // A script whose name says it is compiled, which a plain .js file's does not.
+    internal static bool IsJsxOrEs6File(string file) =>
+        file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".es6", StringComparison.OrdinalIgnoreCase);
 
     private static void Copy(IDictionary<string, object?>? from, Dictionary<string, object?> to)
     {

@@ -60,7 +60,7 @@ internal sealed class EnableCompileOnBuildCommand : CompileOnBuildCommand
 
     public override CommandConfiguration CommandConfiguration => new("Enable Compile on Build")
     {
-        TooltipText = "Add the WebCondenser.Build package to this project, so its stylesheets and bundles are made on every build, on a build server too",
+        TooltipText = "Add the WebCondenser.Build package to this project, so its stylesheets, scripts and bundles are made on every build, on a build server too",
         VisibleWhen = !PackageLoaded,
     };
 }
@@ -75,7 +75,7 @@ internal sealed class DisableCompileOnBuildCommand : CompileOnBuildCommand
 
     public override CommandConfiguration CommandConfiguration => new("Disable Compile on Build")
     {
-        TooltipText = "Take the WebCondenser.Build package out of this project, so a build no longer makes its stylesheets and bundles",
+        TooltipText = "Take the WebCondenser.Build package out of this project, so a build no longer makes its stylesheets, scripts and bundles",
         VisibleWhen = PackageLoaded,
     };
 }

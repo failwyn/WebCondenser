@@ -10,10 +10,10 @@ namespace WebCondenser;
 
 public sealed class ProjectProcessorOptions
 {
-    // Full path to Dart Sass's dart.exe; needed when the project has compile entries.
+    // Full path to Dart Sass's dart.exe; needed when the project compiles Sass.
     public string? SassPath { get; set; }
 
-    // Full path to esbuild; needed when anything is minified.
+    // Full path to esbuild; needed when anything is minified or a script is compiled.
     public string? EsbuildPath { get; set; }
 
     // Full path to Lightning CSS; needed when a compile entry sets autoPrefix.
@@ -89,7 +89,7 @@ public sealed class CleanResult
     public bool Success => !Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 }
 
-// Builds a project folder, or only what one of its config files lists: stylesheets first, then bundles.
+// Builds a project folder, or only what one of its config files lists: compile entries first, then bundles.
 public sealed class ProjectProcessor
 {
     private readonly ProjectProcessorOptions _options;
@@ -143,12 +143,12 @@ public sealed class ProjectProcessor
             engines.Add(EngineKind.Sass);
         }
 
-        // Everything that is minified: the bundles, and the minified copy of each compiled stylesheet.
+        // Everything that is minified: the bundles, and the minified copy of each compiled file.
         var minified = work.Bundles.Where(b => b.Minify.Enabled && b.Kind != AssetKind.Html && b.Kind != AssetKind.Unknown)
-            .Concat(work.Entries.Where(e => e.IsSass && e.MinifiesOutput).Select(e => new Bundle(e.ConfigFile, e.OutputFile, [e.OutputFile], e.Minify)))
+            .Concat(work.Entries.Where(e => e.IsSupported && e.MinifiesOutput).Select(e => new Bundle(e.ConfigFile, e.OutputFile, [e.OutputFile], e.Minify)))
             .ToList();
         var byLightning = minified.Where(b => CssMinifier.UsesLightningCss(b, work.Settings, null)).ToList();
-        if (minified.Count > byLightning.Count)
+        if (minified.Count > byLightning.Count || work.Entries.Any(e => e.IsScript))
         {
             engines.Add(EngineKind.Esbuild);
         }
@@ -241,7 +241,7 @@ public sealed class ProjectProcessor
 
         foreach (var entry in work.Entries)
         {
-            if (allowOutput != null && entry.IsSass && !allowOutput(entry.OutputPath))
+            if (allowOutput != null && entry.IsSupported && !allowOutput(entry.OutputPath))
             {
                 diagnostics.Add(OutputWriter.NotAllowed(entry.OutputFile, entry.OutputPath, entry.ConfigFile));
                 continue;

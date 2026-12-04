@@ -56,11 +56,11 @@ public static class ProjectImport
     private const string Indent = "  ";
     private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
-    // The only parts of compilerconfig.json.defaults that are read: group and member.
-    private static readonly KeyValuePair<string, string>[] UsedDefaults =
+    // The only parts of compilerconfig.json.defaults that are read: group and members.
+    private static readonly KeyValuePair<string, string[]>[] UsedDefaults =
     [
-        new KeyValuePair<string, string>("compilers", "sass"),
-        new KeyValuePair<string, string>("minifiers", "css"),
+        new KeyValuePair<string, string[]>("compilers", ["sass", "babel"]),
+        new KeyValuePair<string, string[]>("minifiers", ["css", "javascript"]),
     ];
 
     public static ImportResult Import(string projectDirectory, ImportOptions? options = null)
@@ -149,6 +149,16 @@ public static class ProjectImport
                         $"Not imported from {Path.GetFileName(section.SourceFile)} because WebCondenser does not use them: {string.Join(", ", section.LeftOut)}.",
                         target));
                 }
+
+                if (section.Scripts.Count > 0)
+                {
+                    var one = section.Scripts.Count == 1;
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticSeverity.Warning,
+                        DiagnosticCodes.ScriptsNoLongerEs5,
+                        $"Web Compiler turned {(one ? "this script" : "these scripts")} into ES5, through Babel: {string.Join(", ", section.Scripts)}. WebCondenser compiles {(one ? "it" : "them")} with esbuild, which rewrites JSX and leaves the rest of the syntax as written. Syntax newer than ES5 now stays in the output, where Internet Explorer and other engines that only know ES5 cannot run it. A \"target\" can ask for older syntax, as far back as es2015.",
+                        target));
+                }
             }
 
             CheckProjectFiles(directory, imported, diagnostics);
@@ -200,11 +210,18 @@ public static class ProjectImport
         {
             KeepUsedDefaults(text, start, parsed.AsObject()!, section);
         }
+        else if (section.Property == "compile")
+        {
+            section.Scripts.AddRange(parsed.AsArray()!
+                .Select(e => e.AsObject()?.GetString("inputFile"))
+                .OfType<string>()
+                .Where(CompileEntry.IsScriptFile));
+        }
 
         return true;
     }
 
-    // Cuts the defaults down to the two parts that are read, each as it was written.
+    // Cuts the defaults down to the parts that are read, each as it was written.
     private static void KeepUsedDefaults(string text, int open, Dictionary<string, object?> root, Section section)
     {
         var kept = new List<string>();
@@ -219,22 +236,35 @@ public static class ProjectImport
             }
 
             section.LeftOut.AddRange(members.Keys
-                .Where(k => !string.Equals(k, used, StringComparison.OrdinalIgnoreCase))
+                .Where(k => !used.Contains(k, StringComparer.OrdinalIgnoreCase))
                 .Select(k => group.Key + "." + k));
 
-            if (members.ContainsKey(used)
-                && JsonText.FindMember(text, open, group.Key, out var groupName, out var groupOpen, out _)
-                && JsonText.FindMember(text, groupOpen, used, out var memberName, out var memberStart, out var memberEnd))
+            if (!JsonText.FindMember(text, open, group.Key, out var groupName, out var groupOpen, out _))
+            {
+                continue;
+            }
+
+            // In the order the file has them.
+            var found = new SortedDictionary<int, int>();
+            foreach (var name in used.Where(members.ContainsKey))
+            {
+                if (JsonText.FindMember(text, groupOpen, name, out var memberName, out _, out var memberEnd))
+                {
+                    found[memberName] = memberEnd;
+                }
+            }
+
+            if (found.Count > 0)
             {
                 var outer = JsonText.LineIndent(text, groupName) ?? Indent;
-                var inner = JsonText.LineIndent(text, memberName);
+                var inner = JsonText.LineIndent(text, found.Keys.First());
                 if (inner == null || inner.Length <= outer.Length)
                 {
                     inner = outer + outer;
                 }
 
-                var member = text.Substring(memberName, memberEnd - memberName + 1);
-                kept.Add(outer + Json.Quote(group.Key) + ": {\n" + inner + member + "\n" + outer + "}");
+                var written = found.Select(m => text.Substring(m.Key, m.Value - m.Key + 1));
+                kept.Add(outer + Json.Quote(group.Key) + ": {\n" + inner + string.Join(",\n" + inner, written) + "\n" + outer + "}");
             }
         }
 
@@ -377,5 +407,8 @@ public static class ProjectImport
 
         // Parts of the old file that were not carried over.
         public List<string> LeftOut { get; } = [];
+
+        // The script inputs of the compile list.
+        public List<string> Scripts { get; } = [];
     }
 }

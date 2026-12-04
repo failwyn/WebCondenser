@@ -9,8 +9,8 @@ namespace WebCondenser.Vsix;
 // Turns Compile on Build on or off for a project by adding the build package to it or taking it out.
 internal sealed class CompileOnBuildSwitch
 {
-    private const string OnEffect = "Its stylesheets and bundles are now made on every build, on a build server too.";
-    private const string OffEffect = "A build no longer makes its stylesheets and bundles; saving a file in Visual Studio still does.";
+    private const string OnEffect = "Its stylesheets, scripts and bundles are now made on every build, on a build server too.";
+    private const string OffEffect = "A build no longer makes its stylesheets, scripts and bundles; saving a file in Visual Studio still does.";
     private const string NuGetWindow = "Manage NuGet Packages";
     private const int LoadChecks = 15;
     private const int RestoreChecks = 30;

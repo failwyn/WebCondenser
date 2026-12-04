@@ -116,7 +116,7 @@ public class ProjectWatcherTests
         using var temp = NewProject();
         using var watcher = NewWatcher(temp, new Recorder());
 
-        foreach (var file in new[] { "scss/site.scss", "scss/parts/_new.scss", "js/one.js", "js/single.js", "js/added.mjs", "bundleconfig.json", "compilerconfig.json.defaults", "webcondenser.json" })
+        foreach (var file in new[] { "scss/site.scss", "scss/parts/_new.scss", "js/one.js", "js/single.js", "js/added.mjs", "js/view.jsx", "js/old.es6", "bundleconfig.json", "compilerconfig.json.defaults", "webcondenser.json" })
         {
             Assert.IsTrue(watcher.IsRelevant(temp.File(file)), file);
         }
