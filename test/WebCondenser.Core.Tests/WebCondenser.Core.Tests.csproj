@@ -10,6 +10,12 @@
     <PackageReference Include="MSTest" Version="4.5.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\schema\webcondenser.schema.json" Link="repository\webcondenser.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\CONFIGURATION.md" Link="repository\CONFIGURATION.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\README.md" Link="repository\README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Reference Include="System.Net.Http" />
     <Reference Include="System.IO.Compression" />

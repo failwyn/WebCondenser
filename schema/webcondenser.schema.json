@@ -1,0 +1,299 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/failwyn/WebCondenser/main/schema/webcondenser.schema.json",
+  "title": "WebCondenser configuration",
+  "description": "What WebCondenser compiles, bundles and minifies in a project. Paths are relative to this file and written with forward slashes.",
+  "allowComments": true,
+  "allowTrailingCommas": true,
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "The address of the schema that describes this file.",
+      "type": "string"
+    },
+    "engines": {
+      "description": "Exact engine versions for everyone who builds the project. An engine that is not listed uses the version released with WebCondenser.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "esbuild": {
+          "description": "The esbuild version, such as 0.28.2.",
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$"
+        },
+        "sass": {
+          "description": "The Dart Sass version, such as 1.108.2.",
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$"
+        },
+        "lightningcss": {
+          "description": "The Lightning CSS version, such as 1.33.0. Lightning CSS is downloaded only by a project that uses it.",
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$"
+        }
+      }
+    },
+    "target": {
+      "description": "The target of every bundle that does not set minify.target: a language version such as es2020, or a list of browsers such as chrome100,safari15,firefox102. esnext leaves the syntax as written.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*$",
+      "default": "esnext"
+    },
+    "cssMinifier": {
+      "description": "The program that minifies stylesheets. A bundle or compile entry can choose another with minify.engine.",
+      "enum": ["esbuild", "lightningcss"],
+      "default": "esbuild"
+    },
+    "compileDefaults": {
+      "description": "Options applied to every compile entry. An entry's own value wins.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compilers": {
+          "description": "Compiler options for every compile entry.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sass": {
+              "$ref": "#/definitions/sassOptions"
+            }
+          }
+        },
+        "minifiers": {
+          "description": "Minify options for the minified copy of every compiled stylesheet.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "css": {
+              "$ref": "#/definitions/minify"
+            }
+          }
+        }
+      }
+    },
+    "compile": {
+      "description": "The Sass files to compile, each to one stylesheet. Stylesheets are compiled before the bundles are made, so a bundle can take a compiled stylesheet as input.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/compileEntry"
+      }
+    },
+    "bundles": {
+      "description": "The files to join into one and minify.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/bundle"
+      }
+    }
+  },
+  "definitions": {
+    "bundle": {
+      "description": "Joins its input files in the order listed and minifies the result.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outputFileName", "inputFiles"],
+      "properties": {
+        "outputFileName": {
+          "description": "The file to write. It must end in .js or .css to be minified. A name that contains .min. is written minified only; any other name is written joined, with a .min copy beside it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "inputFiles": {
+          "description": "The files to join, in this order. An item is a file, a folder, a pattern such as wwwroot/js/**/*.js, or an exclusion that starts with !.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "minify": {
+          "$ref": "#/definitions/minify"
+        },
+        "sourceMap": {
+          "description": "Write a source map beside the minified file, as <minified file>.map.",
+          "type": "boolean",
+          "default": false
+        },
+        "sourceMapRootPath": {
+          "description": "The sourceRoot written into the source map.",
+          "type": "string"
+        },
+        "includeInProject": {
+          "description": "Used by the Visual Studio extension only: add the output to a project that lists its files one by one.",
+          "type": "boolean",
+          "default": true
+        },
+        "ignoreAllErrors": {
+          "description": "Not supported. Errors in a script or stylesheet must be fixed before the bundle can be minified.",
+          "doNotSuggest": true,
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "compileEntry": {
+      "description": "Turns one Sass file into one stylesheet and, unless minify.enabled is false, writes a minified copy beside it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputFile", "outputFile"],
+      "properties": {
+        "inputFile": {
+          "description": "The .scss or .sass file to compile.",
+          "type": "string",
+          "minLength": 1
+        },
+        "outputFile": {
+          "description": "The stylesheet to write.",
+          "type": "string",
+          "minLength": 1
+        },
+        "minify": {
+          "$ref": "#/definitions/minify"
+        },
+        "sourceMap": {
+          "description": "The same as options.sourceMap.",
+          "type": "boolean",
+          "default": false
+        },
+        "options": {
+          "$ref": "#/definitions/sassOptions"
+        },
+        "outputUTF8Identifier": {
+          "description": "Start the stylesheet, and its minified copy, with a UTF-8 byte order mark.",
+          "type": "boolean",
+          "default": true
+        },
+        "includeInProject": {
+          "description": "Used by the Visual Studio extension only: add the output to a project that lists its files one by one.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "minify": {
+      "description": "How the output is minified. On a compile entry these options are for the copy written as <name>.min.css.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Minify. With false a bundle's files are only joined, and a compile entry writes no minified copy.",
+          "type": "boolean",
+          "default": true
+        },
+        "target": {
+          "description": "The oldest language version or browsers the output must run on, as esbuild writes it: es2017, or a list such as chrome100,safari15,firefox102. esnext leaves the syntax as written. Defaults to the project's target.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.]+(,[A-Za-z0-9.]+)*$"
+        },
+        "outputMode": {
+          "description": "multipleLines keeps line breaks and indents with two spaces. Names are still shortened and syntax still simplified.",
+          "enum": ["singleLine", "multipleLines"],
+          "default": "singleLine"
+        },
+        "gzip": {
+          "description": "Also write a .gz copy.",
+          "type": "boolean",
+          "default": false
+        },
+        "renameLocals": {
+          "description": "Scripts only. Shorten the names of local variables and functions.",
+          "type": "boolean",
+          "default": true
+        },
+        "preserveImportantComments": {
+          "description": "Scripts only. Keep licence comments: /*! ... */ and comments with @license or @preserve.",
+          "type": "boolean",
+          "default": true
+        },
+        "alwaysEscapeNonAscii": {
+          "description": "Scripts only. Write characters outside ASCII as escapes.",
+          "type": "boolean",
+          "default": false
+        },
+        "engine": {
+          "description": "Stylesheets only. The program that minifies this output. Defaults to the project's cssMinifier.",
+          "enum": ["esbuild", "lightningcss"]
+        },
+        "commentMode": {
+          "description": "Stylesheets only. important keeps /*! ... */ comments and none removes every comment. all and hacks are not supported: they give a warning and work as important.",
+          "enum": ["important", "none", "all", "hacks"],
+          "default": "important"
+        },
+        "adjustRelativePaths": {
+          "description": "Stylesheets only. Rewrite relative url(...) paths so they still point at the same files from the output's folder.",
+          "type": "boolean",
+          "default": true
+        },
+        "termSemicolons": {
+          "description": "Ignored. A setting of the minifier Bundler & Minifier used; an old configuration that has it still builds.",
+          "doNotSuggest": true
+        },
+        "evalTreatment": {
+          "description": "Ignored. A setting of the minifier Bundler & Minifier used; an old configuration that has it still builds.",
+          "doNotSuggest": true
+        },
+        "decodeEscapes": {
+          "description": "Ignored. A setting of the minifier Bundler & Minifier used; an old configuration that has it still builds.",
+          "doNotSuggest": true
+        },
+        "indent": {
+          "description": "Ignored. With outputMode multipleLines the output is always indented with two spaces.",
+          "doNotSuggest": true
+        },
+        "indentSize": {
+          "description": "Ignored. With outputMode multipleLines the output is always indented with two spaces.",
+          "doNotSuggest": true
+        },
+        "colorNames": {
+          "description": "Ignored, with a warning. The shortest form of each colour is used.",
+          "doNotSuggest": true
+        }
+      }
+    },
+    "sassOptions": {
+      "description": "Options for Sass.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourceMap": {
+          "description": "Put a source map inside the stylesheet. No separate .map file is written.",
+          "type": "boolean",
+          "default": false
+        },
+        "embedSources": {
+          "description": "Include the text of the Sass files in the source map. false makes the stylesheet much smaller.",
+          "type": "boolean",
+          "default": true
+        },
+        "sourceMapUrls": {
+          "description": "How the source map names the Sass files.",
+          "enum": ["relative", "absolute"],
+          "default": "relative"
+        },
+        "style": {
+          "description": "The layout of the stylesheet Sass writes.",
+          "enum": ["expanded", "compressed"],
+          "default": "expanded"
+        },
+        "loadPaths": {
+          "description": "Folders Sass searches for @use and @import, separated by ; or ,.",
+          "type": "string"
+        },
+        "relativeUrls": {
+          "description": "Rewrite relative url(...) paths so they still point at the same files from the output's folder. It can only be turned off on the entry itself, not in compileDefaults.",
+          "type": "boolean",
+          "default": true
+        },
+        "quietDeps": {
+          "description": "Passed to Sass as --quiet-deps. It can only be turned off on the entry itself, not in compileDefaults.",
+          "type": "boolean",
+          "default": true
+        },
+        "autoPrefix": {
+          "description": "Add vendor prefixes for these browsers, written as a Browserslist query such as: last 2 versions, > 5%. Lightning CSS adds them.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

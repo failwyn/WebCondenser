@@ -7,6 +7,7 @@ A project coming from Bundler & Minifier or Web Compiler can keep `bundleconfig.
 An output may be anywhere, such as in another project. The Visual Studio extension writes outside the project's folder and its solution's only after you approve the folder; see [the README](README.md#files-outside-the-solution).
 
 - [The file at a glance](#the-file-at-a-glance)
+- [Completion in the editor](#completion-in-the-editor)
 - [Bundles](#bundles)
 - [Minify options](#minify-options)
 - [Compiling Sass](#compiling-sass)
@@ -77,6 +78,19 @@ Every member is optional.
 | `bundles` | none | The files to join and minify. See [Bundles](#bundles). |
 
 Stylesheets are compiled before the bundles are made, so a bundle can take a compiled stylesheet as input.
+
+### Completion in the editor
+
+The file has a [JSON schema](schema/webcondenser.schema.json). An editor that reads schemas, such as Visual Studio or Visual Studio Code, then offers the settings as you type, describes each one, and marks a name or value WebCondenser does not know. Name the schema at the top of the file:
+
+```jsonc
+{
+  "$schema": "https://raw.githubusercontent.com/failwyn/WebCondenser/main/schema/webcondenser.schema.json",
+  "target": "es2020"
+}
+```
+
+WebCondenser itself does not read that line. The schema knows the names as they are written in this document; WebCondenser also reads a name written in another case, such as `OutputFileName`, and the editor marks that one.
 
 ## Bundles
 
