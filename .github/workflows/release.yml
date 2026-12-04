@@ -103,5 +103,15 @@ jobs:
           dotnet package download "Microsoft.VSSDK.BuildTools@$env:TOOLS_VERSION" --output tools --source https://api.nuget.org/v3/index.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $publisher = "tools\microsoft.vssdk.buildtools\$env:TOOLS_VERSION\tools\VSSDK\bin\VsixPublisher.exe"
-          $signIn = @(if ($env:MARKETPLACE_TOKEN) { '-personalAccessToken', $env:MARKETPLACE_TOKEN } else { '-oidc' })
-          & $publisher publish -payload release\WebCondenser.vsix -publishManifest release\publishManifest.json @signIn
+          $token = $env:MARKETPLACE_TOKEN
+          if (-not $token) {
+            # The exchange vsce makes; VsixPublisher's own -oidc is refused (microsoft/vsmarketplace#2310).
+            $identity = Invoke-RestMethod "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" -Headers @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" }
+            Write-Output "::add-mask::$($identity.value)"
+            $name = (Get-Content release\publishManifest.json -Raw | ConvertFrom-Json).publisher
+            $session = Invoke-RestMethod 'https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1' -Method Post -Headers @{ Authorization = "FederatedToken $($identity.value)" } -ContentType 'application/json' -Body (@{ publisherName = $name } | ConvertTo-Json)
+            if (-not $session.credential) { throw 'The Marketplace gave no credential for this workflow.' }
+            Write-Output "::add-mask::$($session.credential)"
+            $token = $session.credential
+          }
+          & $publisher publish -payload release\WebCondenser.vsix -publishManifest release\publishManifest.json -personalAccessToken $token
