@@ -4,8 +4,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.Extensibility;
+using Microsoft.VisualStudio.Extensibility.Documents;
+using Microsoft.VisualStudio.Extensibility.Languages;
 using Microsoft.VisualStudio.Extensibility.Shell;
 using Microsoft.VisualStudio.ProjectSystem.Query;
+using VsRange = Microsoft.VisualStudio.RpcContracts.Utilities.Range;
+using VsSeverity = Microsoft.VisualStudio.RpcContracts.DiagnosticManagement.DiagnosticSeverity;
 
 namespace WebCondenser.Vsix;
 
@@ -45,6 +49,12 @@ internal interface ILog
     void Write(string line);
 }
 
+internal interface IErrorList
+{
+    // Replaces what the Error List shows for one file; an empty list takes the file's entries away.
+    Task ShowAsync(string file, IReadOnlyList<Diagnostic> problems, CancellationToken cancellationToken);
+}
+
 internal static class LogExtensions
 {
     public static void Write(this ILog log, Diagnostic diagnostic) => log.Write(diagnostic.ToString());
@@ -64,6 +74,45 @@ internal sealed class ShellPrompt : IUserPrompt
 
     public Task TellAsync(string message, CancellationToken cancellationToken) =>
         _extensibility.Shell().ShowPromptAsync(message, PromptOptions.OK, cancellationToken);
+}
+
+internal sealed class ErrorList : IErrorList
+{
+    private const string Name = "WebCondenser";
+
+    private readonly VisualStudioExtensibility _extensibility;
+    private DiagnosticsReporter? _reporter;
+
+    public ErrorList(VisualStudioExtensibility extensibility)
+    {
+        _extensibility = extensibility;
+    }
+
+    public async Task ShowAsync(string file, IReadOnlyList<Diagnostic> problems, CancellationToken cancellationToken)
+    {
+        _reporter ??= _extensibility.Languages().GetDiagnosticsReporter(Name);
+        var document = new Uri(file);
+        await _reporter.ClearDiagnosticsAsync(document, cancellationToken).ConfigureAwait(false);
+        if (problems.Count > 0)
+        {
+            await _reporter.ReportDiagnosticsAsync(problems.Select(p => Entry(document, p)), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static DocumentDiagnostic Entry(Uri document, Diagnostic problem)
+    {
+        // Lines and columns count from 1 here and from 0 there.
+        var line = Math.Max(problem.Line - 1, 0);
+        var column = Math.Max(problem.Column - 1, 0);
+        return new DocumentDiagnostic(document, new VsRange(line, column, line, column), problem.Message)
+        {
+            ErrorCode = problem.Code,
+            ProviderName = Name,
+            Severity = problem.Severity == DiagnosticSeverity.Error ? VsSeverity.Error
+                : problem.Severity == DiagnosticSeverity.Warning ? VsSeverity.Warning
+                : VsSeverity.Information,
+        };
+    }
 }
 
 internal sealed class ProjectPackages : IProjectPackages

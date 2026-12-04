@@ -22,6 +22,10 @@ public class BuildAndWatchTests
 
         public FakeSolution Solution { get; } = new FakeSolution();
 
+        public FakeErrorList ErrorList { get; } = new FakeErrorList();
+
+        public ProblemList Problems { get; private set; } = null!;
+
         public ProjectBuilder Builder { get; private set; } = null!;
 
         public static Parts For(TempDir temp)
@@ -29,7 +33,8 @@ public class BuildAndWatchTests
             var parts = new Parts();
             parts.Solution.Directory = temp.File("sln");
             var guard = new OutputGuard(parts.Prompt, parts.Solution, parts.Log, temp.File("user/settings.json"));
-            parts.Builder = new ProjectBuilder(new DownloadConsent(parts.Prompt), guard, parts.Log)
+            parts.Problems = new ProblemList(parts.ErrorList, parts.Log);
+            parts.Builder = new ProjectBuilder(new DownloadConsent(parts.Prompt), guard, parts.Problems, parts.Log)
             {
                 EngineOptions = () => new EngineResolverOptions { CacheDirectory = temp.File("engines"), AllowDownload = false },
             };
@@ -106,6 +111,58 @@ public class BuildAndWatchTests
         Assert.IsEmpty(parts.Prompt.Asked);
         Assert.AreEqual(1, parts.Log.Count("error WC1009"));
         StringAssert.Contains(parts.Log.Lines.Single(l => l.Contains("WC1009")), temp.File("sln/app/webcondenser.json"));
+        StringAssert.StartsWith(parts.ErrorList.Entries.Single(), temp.File("sln/app/webcondenser.json") + ": error WC1009");
+    }
+
+    [TestMethod]
+    public async Task A_builds_problems_are_in_the_error_list_until_a_build_without_them()
+    {
+        using var temp = new TempDir();
+        var app = NewProject(temp, "app", OneBundle.Replace(@"""js/one.js""", @"""js/one.js"", ""js/two.js"""));
+        var parts = Parts.For(temp);
+
+        var first = await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+
+        Assert.IsTrue(first, "a missing input is a warning");
+        StringAssert.StartsWith(parts.ErrorList.Entries.Single(), temp.File("sln/app/webcondenser.json") + ": warning WC1003");
+        Assert.AreEqual(1, parts.Log.Count("warning WC1003"));
+
+        temp.Write("sln/app/js/two.js", "var two = 2;\n");
+        await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+
+        Assert.IsEmpty(parts.ErrorList.Entries);
+    }
+
+    [TestMethod]
+    public async Task A_clean_leaves_only_its_own_problems_in_the_error_list()
+    {
+        using var temp = new TempDir();
+        var app = NewProject(temp, "app", OneBundle.Replace(@"""js/one.js""", @"""js/one.js"", ""js/two.js"""));
+        var parts = Parts.For(temp);
+        await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+
+        await parts.Builder.CleanAsync(app, default);
+
+        Assert.IsEmpty(parts.ErrorList.Entries);
+    }
+
+    [TestMethod]
+    public async Task A_project_that_is_no_longer_watched_leaves_the_error_list()
+    {
+        using var temp = new TempDir();
+        var app = NewProject(temp, "app", OneBundle.Replace("js/one.js", "js/missing.js"));
+        var parts = Parts.For(temp);
+        parts.Solution.ProjectFiles.Add(temp.File("sln/app/app.csproj"));
+        using var watcher = new SolutionWatcher(parts.Solution, (_, _) => Task.CompletedTask, parts.Log, parts.Problems);
+        await watcher.RefreshAsync(default);
+        await parts.Builder.BuildAsync(app, force: false, quiet: true, default);
+
+        Assert.IsNotEmpty(parts.ErrorList.Entries);
+
+        File.Delete(temp.File("sln/app/webcondenser.json"));
+        await watcher.RefreshAsync(default);
+
+        Assert.IsEmpty(parts.ErrorList.Entries);
     }
 
     [TestMethod]
@@ -141,6 +198,7 @@ public class BuildAndWatchTests
         Assert.IsTrue(temp.Exists("outside/all.js"));
         Assert.IsEmpty(parts.Prompt.Asked);
         Assert.AreEqual(1, parts.Log.Count("[app] 1 file deleted"));
+        StringAssert.Contains(parts.ErrorList.Entries.Single(), "error WC3002");
     }
 
     [TestMethod]

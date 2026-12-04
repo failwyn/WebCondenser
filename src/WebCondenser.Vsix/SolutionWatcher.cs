@@ -17,19 +17,21 @@ internal sealed class SolutionWatcher : IDisposable
     private readonly ISolutionInfo _solution;
     private readonly Func<string, CancellationToken, Task> _build;
     private readonly ILog _log;
+    private readonly ProblemList? _problems;
     private Timer? _timer;
     private int _refreshing;
 
-    public SolutionWatcher(ISolutionInfo solution, ProjectBuilder builder, ILog log)
-        : this(solution, (directory, token) => builder.BuildAsync(directory, force: false, quiet: true, token), log)
+    public SolutionWatcher(ISolutionInfo solution, ProjectBuilder builder, ProblemList problems, ILog log)
+        : this(solution, (directory, token) => builder.BuildAsync(directory, force: false, quiet: true, token), log, problems)
     {
     }
 
-    internal SolutionWatcher(ISolutionInfo solution, Func<string, CancellationToken, Task> build, ILog log)
+    internal SolutionWatcher(ISolutionInfo solution, Func<string, CancellationToken, Task> build, ILog log, ProblemList? problems = null)
     {
         _solution = solution;
         _build = build;
         _log = log;
+        _problems = problems;
     }
 
     // Projects come and go with the solution, and a config file can be added later, so the list is checked regularly.
@@ -50,6 +52,7 @@ internal sealed class SolutionWatcher : IDisposable
         {
             var directories = await QueryDirectoriesAsync(cancellationToken).ConfigureAwait(false);
             var wanted = new HashSet<string>(directories.Where(IsSetUp), StringComparer.OrdinalIgnoreCase);
+            List<string> gone;
 
             lock (_watchers)
             {
@@ -62,10 +65,11 @@ internal sealed class SolutionWatcher : IDisposable
                         $"\"Import into {ProjectSettings.FileName}\" on either file moves it here.");
                 }
 
-                foreach (var gone in _watchers.Keys.Where(d => !wanted.Contains(d)).ToList())
+                gone = _watchers.Keys.Where(d => !wanted.Contains(d)).ToList();
+                foreach (var directory in gone)
                 {
-                    _watchers[gone].Dispose();
-                    _watchers.Remove(gone);
+                    _watchers[directory].Dispose();
+                    _watchers.Remove(directory);
                 }
 
                 foreach (var directory in wanted.Where(d => !_watchers.ContainsKey(d)))
@@ -78,6 +82,13 @@ internal sealed class SolutionWatcher : IDisposable
                     _watchers.Add(directory, watcher);
                     _log.Write($"[{Path.GetFileName(directory)}] watching {directory}");
                 }
+            }
+
+            // A project that is no longer built here takes its problems out of the Error List.
+            if (_problems != null)
+            {
+                await _problems.ForgetAsync(gone, cancellationToken).ConfigureAwait(false);
+                await _problems.KeepAsync(directories, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

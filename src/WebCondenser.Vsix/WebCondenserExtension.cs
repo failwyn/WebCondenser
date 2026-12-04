@@ -37,6 +37,8 @@ internal sealed class WebCondenserExtension : Extension
         serviceCollection.AddSingleton<IUserPrompt, ShellPrompt>();
         serviceCollection.AddSingleton<ISolutionInfo, SolutionQuery>();
         serviceCollection.AddSingleton<IProjectPackages, ProjectPackages>();
+        serviceCollection.AddSingleton<IErrorList, ErrorList>();
+        serviceCollection.AddSingleton<ProblemList>();
         serviceCollection.AddSingleton<CompileOnBuildSwitch>();
         serviceCollection.AddSingleton<DownloadConsent>();
         serviceCollection.AddSingleton<OutputGuard>();

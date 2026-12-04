@@ -79,7 +79,7 @@ Every setting, including the minify options, the Sass options and Lightning CSS,
 
 ### 3. Build
 
-- **Extension:** save a source file and its outputs are rebuilt. The **WebCondenser** menu under **Extensions**, and on a right-click of the solution, acts on every project. To act on one file or project, right-click it in Solution Explorer and use its **WebCondenser** menu.
+- **Extension:** save a source file and its outputs are rebuilt. The **WebCondenser** menu under **Extensions**, and on a right-click of the solution, acts on every project. To act on one file or project, right-click it in Solution Explorer and use its **WebCondenser** menu. Problems are listed in the Error List, and in the **WebCondenser** pane of the Output window with everything else a build says.
 - **Build package:** build the project as usual. Clean deletes the generated files.
 - **Command-line tool:** run `webcondenser` in the project folder. `webcondenser --help` lists every command and option.
 

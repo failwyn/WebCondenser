@@ -17,12 +17,14 @@ internal sealed class ProjectBuilder
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
     private readonly DownloadConsent _consent;
     private readonly OutputGuard _guard;
+    private readonly ProblemList _problems;
     private readonly ILog _log;
 
-    public ProjectBuilder(DownloadConsent consent, OutputGuard guard, ILog log)
+    public ProjectBuilder(DownloadConsent consent, OutputGuard guard, ProblemList problems, ILog log)
     {
         _consent = consent;
         _guard = guard;
+        _problems = problems;
         _log = log;
     }
 
@@ -37,13 +39,15 @@ internal sealed class ProjectBuilder
         var directory = DirectoryOf(path);
         var gate = _gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var run = _problems.Begin(path, directory, HomeOf(path, directory));
         try
         {
-            return await Task.Run(() => BuildCoreAsync(path, directory, force, quiet, cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => BuildCoreAsync(path, directory, run, force, quiet, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (FileProblem.Is(ex))
         {
-            _log.Write(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message, path));
+            _log.Write(run.Add(new Diagnostic(DiagnosticSeverity.Error, DiagnosticCodes.WriteFailed, ex.Message)));
+            await _problems.ShowAsync(run, finished: false, cancellationToken).ConfigureAwait(false);
             return false;
         }
         finally
@@ -61,6 +65,7 @@ internal sealed class ProjectBuilder
         {
             var allowed = await _guard.ForAsync(path, directory, ask: false, cancellationToken).ConfigureAwait(false);
             var result = await Task.Run(() => ProjectProcessor.Clean(path, allowed), cancellationToken).ConfigureAwait(false);
+            var run = _problems.Begin(path, directory, HomeOf(path, directory));
             var name = Path.GetFileName(directory);
             foreach (var file in result.DeletedFiles)
             {
@@ -69,10 +74,11 @@ internal sealed class ProjectBuilder
 
             foreach (var diagnostic in result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
             {
-                _log.Write(diagnostic);
+                _log.Write(run.Add(diagnostic));
             }
 
             _log.Write($"[{name}] {Count(result.DeletedFiles.Count, "file")} deleted");
+            await _problems.ShowAsync(run, finished: true, cancellationToken).ConfigureAwait(false);
             return result.Success;
         }
         finally
@@ -86,7 +92,16 @@ internal sealed class ProjectBuilder
     private static string Count(int count, string noun) =>
         count.ToString(CultureInfo.InvariantCulture) + " " + noun + (count == 1 ? string.Empty : "s");
 
-    private async Task<bool> BuildCoreAsync(string path, string directory, bool force, bool quiet, CancellationToken cancellationToken)
+    // Where a problem that names no file is placed: the project's settings file, or else the config file being built.
+    private static string HomeOf(string path, string directory)
+    {
+        var settings = Path.Combine(directory, ProjectSettings.FileName);
+        return File.Exists(settings) ? settings
+            : File.Exists(path) ? path
+            : ProjectProcessor.ConfigFileNames.Select(n => Path.Combine(directory, n)).FirstOrDefault(File.Exists) ?? path;
+    }
+
+    private async Task<bool> BuildCoreAsync(string path, string directory, ProblemList.Run run, bool force, bool quiet, CancellationToken cancellationToken)
     {
         var name = Path.GetFileName(directory);
         var watch = Stopwatch.StartNew();
@@ -94,11 +109,11 @@ internal sealed class ProjectBuilder
         // A project whose settings cannot be read is not built, so there is nothing to ask about.
         var ask = !ProjectSettings.Load(directory).HasErrors;
         var allowed = await _guard.ForAsync(path, directory, ask, cancellationToken).ConfigureAwait(false);
-        var settingsFile = Path.Combine(directory, ProjectSettings.FileName);
-        var host = new Host(this, name, File.Exists(settingsFile) ? settingsFile : path, allowed);
+        var host = new Host(this, name, run, allowed);
         var options = new ProjectBuildOptions { Force = force, Engines = EngineOptions() };
 
         var result = await ProjectBuild.RunAsync(path, host, options, cancellationToken).ConfigureAwait(false);
+        await _problems.ShowAsync(run, finished: result != null, cancellationToken).ConfigureAwait(false);
         if (result == null)
         {
             return false;
@@ -117,19 +132,19 @@ internal sealed class ProjectBuilder
         return result.Success;
     }
 
-    // A build's progress as lines in the extension's pane, with the user asked what the build needs to know.
+    // A build's progress as lines in the extension's pane and its problems for the Error List, with the user asked what the build needs to know.
     private sealed class Host : IBuildHost
     {
         private readonly ProjectBuilder _builder;
         private readonly string _name;
-        private readonly string _file;
+        private readonly ProblemList.Run _run;
         private readonly Func<string, bool> _allowed;
 
-        public Host(ProjectBuilder builder, string name, string file, Func<string, bool> allowed)
+        public Host(ProjectBuilder builder, string name, ProblemList.Run run, Func<string, bool> allowed)
         {
             _builder = builder;
             _name = name;
-            _file = file;
+            _run = run;
             _allowed = allowed;
         }
 
@@ -137,11 +152,7 @@ internal sealed class ProjectBuilder
 
         public void Log(string message) => _builder._log.Write(message);
 
-        // A problem that names no file is placed at the project's settings file, or else at what was being built.
-        public void Report(Diagnostic diagnostic) =>
-            _builder._log.Write(string.IsNullOrEmpty(diagnostic.File)
-                ? new Diagnostic(diagnostic.Severity, diagnostic.Code, diagnostic.Message, _file)
-                : diagnostic);
+        public void Report(Diagnostic diagnostic) => _builder._log.Write(_run.Add(diagnostic));
 
         public void EngineFound(EngineLocation engine)
         {
@@ -152,11 +163,17 @@ internal sealed class ProjectBuilder
 
         public bool AllowOutput(string file) => _allowed(file);
 
-        public void Compiled(CompileResult result) =>
+        public void Compiled(CompileResult result)
+        {
+            _run.Add("compile", result.Entry.ConfigFile, result.Entry.OutputFile, result.UpToDate, result.Diagnostics);
             Written += Finished("compiled", result.Entry.OutputFile, result.Success, result.WrittenFiles.Count, result.Diagnostics);
+        }
 
-        public void Bundled(BundleResult result) =>
+        public void Bundled(BundleResult result)
+        {
+            _run.Add("bundle", result.Bundle.ConfigFile, result.Bundle.OutputFileName, result.UpToDate, result.Diagnostics);
             Written += Finished("bundled", result.Bundle.OutputFileName, result.Success, result.WrittenFiles.Count, result.Diagnostics);
+        }
 
         private int Finished(string done, string output, bool success, int written, IReadOnlyList<Diagnostic> diagnostics)
         {

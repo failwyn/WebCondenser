@@ -92,6 +92,51 @@ internal sealed class FakeSolution : ISolutionInfo
     public Task<string?> GetDirectoryAsync(CancellationToken cancellationToken) => Task.FromResult(NotReady ? null : Directory);
 }
 
+// Stands in for the Error List: what it shows for each file, and how often it was told.
+internal sealed class FakeErrorList : IErrorList
+{
+    private readonly Dictionary<string, string[]> _files = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+
+    public int Calls { get; private set; }
+
+    // True while the list cannot be reached.
+    public bool Broken { get; set; }
+
+    public string[] Entries
+    {
+        get
+        {
+            lock (_files)
+            {
+                return _files.Values.SelectMany(entries => entries).ToArray();
+            }
+        }
+    }
+
+    public Task ShowAsync(string file, IReadOnlyList<Diagnostic> problems, CancellationToken cancellationToken)
+    {
+        lock (_files)
+        {
+            Calls++;
+            if (Broken)
+            {
+                throw new InvalidOperationException("The Error List is not there.");
+            }
+
+            if (problems.Count == 0)
+            {
+                _files.Remove(file);
+            }
+            else
+            {
+                _files[file] = problems.Select(p => p.ToString()).ToArray();
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class FakeLog : ILog
 {
     private readonly List<string> _lines = [];
