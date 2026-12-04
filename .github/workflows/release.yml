@@ -103,5 +103,5 @@ jobs:
           dotnet package download "Microsoft.VSSDK.BuildTools@$env:TOOLS_VERSION" --output tools --source https://api.nuget.org/v3/index.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $publisher = "tools\microsoft.vssdk.buildtools\$env:TOOLS_VERSION\tools\VSSDK\bin\VsixPublisher.exe"
-          $signIn = if ($env:MARKETPLACE_TOKEN) { '-personalAccessToken', $env:MARKETPLACE_TOKEN } else { '-oidc' }
+          $signIn = @(if ($env:MARKETPLACE_TOKEN) { '-personalAccessToken', $env:MARKETPLACE_TOKEN } else { '-oidc' })
           & $publisher publish -payload release\WebCondenser.vsix -publishManifest release\publishManifest.json @signIn
