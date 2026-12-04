@@ -1,6 +1,6 @@
 # WebCondenser
 
-WebCondenser compiles Sass and bundles and minifies JavaScript and CSS for .NET web projects. It is the successor to [Bundler & Minifier](https://github.com/failwyn/BundlerMinifier) and [Web Compiler](https://github.com/failwyn/WebCompiler), and it reads their configuration files as they are.
+WebCondenser compiles Sass and JSX, then bundles and minifies JavaScript and CSS, for .NET web projects. It is the successor to [Bundler & Minifier](https://github.com/failwyn/BundlerMinifier) and [Web Compiler](https://github.com/failwyn/WebCompiler), and it reads their configuration files as they are.
 
 > **Alpha (early access).** WebCondenser is new and still changing. Expect rough edges, and settings or commands may change before version 1.0. Please report problems in the [issue tracker](https://github.com/failwyn/WebCondenser/issues).
 

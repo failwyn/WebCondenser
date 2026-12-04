@@ -5,8 +5,8 @@
     <RootNamespace>WebCondenser.Build</RootNamespace>
     <AssemblyName>WebCondenser.Build</AssemblyName>
     <PackageId>WebCondenser.Build</PackageId>
-    <Description>Alpha (early access). Compiles Sass and bundles and minifies JavaScript and CSS when the project builds, from bundleconfig.json, compilerconfig.json or webcondenser.json. Carries esbuild and Dart Sass; no Node.js needed.</Description>
-    <PackageTags>bundle;minify;sass;scss;css;javascript;msbuild</PackageTags>
+    <Description>Alpha (early access). Compiles Sass and JSX, then bundles and minifies JavaScript and CSS when the project builds, from bundleconfig.json, compilerconfig.json or webcondenser.json. Carries esbuild and Dart Sass; no Node.js needed.</Description>
+    <PackageTags>bundle;minify;sass;scss;jsx;css;javascript;esbuild;msbuild</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <DevelopmentDependency>true</DevelopmentDependency>
     <IncludeBuildOutput>false</IncludeBuildOutput>

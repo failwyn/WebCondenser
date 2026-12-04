@@ -1,6 +1,6 @@
 # WebCondenser.Cli
 
-`webcondenser` compiles Sass and bundles and minifies JavaScript and CSS from the command line.
+`webcondenser` compiles Sass and JSX, then bundles and minifies JavaScript and CSS, from the command line.
 
 It is the command-line tool of [WebCondenser](https://github.com/failwyn/WebCondenser), the successor to Bundler & Minifier and Web Compiler, and it reads their `bundleconfig.json` and `compilerconfig.json` as they are. It runs [esbuild](https://esbuild.github.io/) and [Dart Sass](https://sass-lang.com/dart-sass/) directly, so there is no Node.js to install. It runs on Windows, x64 and arm64.
 

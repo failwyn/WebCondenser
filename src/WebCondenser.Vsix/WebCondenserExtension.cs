@@ -15,7 +15,7 @@ internal sealed class WebCondenserExtension : Extension
             version: this.ExtensionAssemblyVersion,
             publisherName: "Jason Moore",
             displayName: "WebCondenser",
-            description: "Alpha (early access). Compiles Sass, then bundles and minifies JavaScript and CSS, from bundleconfig.json, compilerconfig.json or webcondenser.json.")
+            description: "Alpha (early access). Compiles Sass and JSX, then bundles and minifies JavaScript and CSS, from bundleconfig.json, compilerconfig.json or webcondenser.json.")
         {
             DotnetTargetVersions = [DotnetTarget.Custom("net10.0")],
             Icon = "icon.png",
@@ -23,7 +23,7 @@ internal sealed class WebCondenserExtension : Extension
             MoreInfo = "https://github.com/failwyn/WebCondenser",
             Preview = true,
             PreviewImage = "preview.png",
-            Tags = ["bundler", "css", "esbuild", "javascript", "minifier", "sass", "scss"],
+            Tags = ["bundler", "css", "esbuild", "javascript", "jsx", "minifier", "sass", "scss"],
         },
 
         // Loaded with the solution so that file changes are seen from the start.

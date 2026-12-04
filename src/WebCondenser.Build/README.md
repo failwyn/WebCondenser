@@ -1,6 +1,6 @@
 # WebCondenser.Build
 
-Compiles Sass and bundles and minifies JavaScript and CSS whenever the project builds: in `dotnet build`, MSBuild, Visual Studio and CI.
+Compiles Sass and JSX, then bundles and minifies JavaScript and CSS, whenever the project builds: in `dotnet build`, MSBuild, Visual Studio and CI.
 
 It is the build package of [WebCondenser](https://github.com/failwyn/WebCondenser), the successor to Bundler & Minifier and Web Compiler, and it takes the place of their `BuildBundlerMinifier` and `BuildWebCompiler` packages. [esbuild](https://esbuild.github.io/) and [Dart Sass](https://sass-lang.com/dart-sass/) come inside it, so there is no Node.js to install. It runs on Windows.
 
